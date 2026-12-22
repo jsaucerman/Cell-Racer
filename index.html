@@ -1066,21 +1066,21 @@ class VascularTrack {
     // 15 control points forming a thrilling, non-intersecting closed 3D loop
     // [x, y, z, bankRad, radius, zoneId(0=Aortic,1=Capillary,2=Venous,3=Coronary)]
     this.controlPts = [
-      [   0,   0,    0,  0.00, 14.0, 0], // Stage 1: Aortic Archway (Start/Finish)
-      [   0,   4,  -88,  0.04, 14.0, 0], // Aortic Climb
-      [  44,  15, -168,  0.22, 14.2, 0], // Aortic Arch East
-      [ 124,  23, -196,  0.18, 14.4, 0], // Aortic Arch Crest
-      [ 196,  11, -148,  0.22, 12.8, 1], // Stage 2: Capillary Canyon (Golden-Amber)
-      [ 222,  -8,  -62,  0.08, 12.2, 1], // Capillary Entry
-      [ 174, -18,   20, -0.22, 11.9, 1], // Capillary S-Left
-      [ 206, -24,  112,  0.24, 12.5, 1], // Capillary S-Right
-      [ 152, -18,  196,  0.18, 14.0, 2], // Stage 3: Venous Return Tunnel (Cerulean-Teal)
-      [  65, -10,  252,  0.14, 14.5, 2], // Venous Sweeper
-      [ -30,  -4,  280,  0.10, 14.5, 2], // Deep Venous Straight
-      [-115,   8,  246,  0.20, 14.0, 2], // Pulmonary Ascent
+      [   0,   0,    0,  0.00, 14.8, 0], // Stage 1: Aortic Archway (Start/Finish — wide artery)
+      [   0,   4,  -88,  0.04, 14.6, 0], // Aortic Climb
+      [  44,  15, -168,  0.22, 14.4, 0], // Aortic Arch East
+      [ 124,  23, -196,  0.18, 13.4, 0], // Aortic Arch Crest (begins tapering toward arterioles)
+      [ 196,  11, -148,  0.22, 11.2, 1], // Stage 2: Capillary Canyon (Arteriole funnel)
+      [ 222,  -8,  -62,  0.08,  8.8, 1], // Mid Capillary (narrowing!)
+      [ 174, -18,   20, -0.22,  7.2, 1], // Tightest Capillary Bottleneck (S-Left)
+      [ 206, -24,  112,  0.24,  9.6, 1], // Post-Capillary Venule (begins widening!)
+      [ 152, -18,  196,  0.18, 13.2, 2], // Stage 3: Venous Return Tunnel (opening wide!)
+      [  65, -10,  252,  0.14, 15.6, 2], // Venous Sweeper
+      [ -30,  -4,  280,  0.10, 16.4, 2], // Deep Venous Straight (widest cathedral vein!)
+      [-115,   8,  246,  0.20, 15.2, 2], // Pulmonary Ascent
       [-146,  16,  172,  0.24, 13.8, 3], // Stage 4: Coronary Bend (Ruby-Rose)
       [ -90,  10,  112, -0.14, 13.6, 3], // Final Chicane
-      [ -18,   2,   72, -0.06, 13.9, 3]  // Home Stretch Entry
+      [ -18,   2,   72, -0.06, 14.2, 3]  // Home Stretch Entry
     ];
     this.samples = [];
     this.totalLength = 0;
@@ -2896,7 +2896,8 @@ function updateRacer(r, dt, leaderProg) {
     effectiveSteer = r.driftDir * 0.68 + steer * 0.58;
   }
   const speedSteerScale = clamp(r.speed / 28, 0.25, 1.0);
-  const targetLatVel = effectiveSteer * phys.turnRate * 0.56 * speedSteerScale - spNow.curv * (r.speed * 0.011);
+  const radSteerScale = clamp(spNow.radius / 13.5, 0.72, 1.12);
+  const targetLatVel = effectiveSteer * phys.turnRate * 0.56 * speedSteerScale * radSteerScale - spNow.curv * (r.speed * 0.011);
   r.latVel = lerp(r.latVel, targetLatVel, Math.min(1, dt * (r.drifting ? 6.5 : 9.5)));
   r.lat += r.latVel * dt;
 
@@ -2995,8 +2996,8 @@ function updateRacer(r, dt, leaderProg) {
     const rbc = game.rbcs[ri];
     if (rbc.knockTimer > 0.4) continue;
     const dS = Math.abs(track.deltaS(r.s, rbc.s));
-    const dLat = Math.abs(r.lat - rbc.lat);
-    if (dS < 2.65 * rbc.scale && dLat < 0.20 * rbc.scale && Math.abs(r.h - (rbc.h - 1.1)) < 2.0) {
+    const dArc = Math.abs(r.lat - rbc.lat) * 0.88 * spNow.radius;
+    if (dS < 2.60 * rbc.scale && dArc < 2.38 * rbc.scale && Math.abs(r.h - (rbc.h - 1.1)) < 2.0) {
       // Knock the RBC flying!
       const latVel = (rbc.lat >= r.lat ? 1 : -1) * 1.6;
       rbc.knockTimer = 1.25;
@@ -3130,12 +3131,15 @@ function updateCamera(dt) {
   const f = track.surfaceFrame(player.s, player.lat, player.h);
   const fAhead = track.surfaceFrame(player.s + 17, player.lat * 0.55, 1.4);
 
-  const boostPull = player.boostTimer > 0 ? 1.8 : 0;
-  const backDist = (game.closeCam ? 7.2 : 10.2) + boostPull;
-  const upHeight = (game.closeCam ? 3.2 : 4.3) + player.h * 0.15;
+  const spNowCam = track.sampleAt(player.s);
+  const radScale = clamp(spNowCam.radius / 14.0, 0.68, 1.08);
+  const boostPull = player.boostTimer > 0 ? 1.6 : 0;
+  const backDist = ((game.closeCam ? 7.2 : 10.2) * radScale) + boostPull;
+  const spBack = track.sampleAt(player.s - backDist);
+  const rawUp = ((game.closeCam ? 3.2 : 4.3) * clamp(spBack.radius / 13.5, 0.72, 1.06)) + player.h * 0.15;
+  const upHeight = Math.min(rawUp, spBack.radius * 0.56);
 
   // Keep camera comfortably inside the curved blood vessel
-  const spBack = track.sampleAt(player.s - backDist);
   const camLat = clamp(player.lat * 0.72, -0.70, 0.70);
   const fBack = track.surfaceFrame(player.s - backDist, camLat, upHeight);
   let desiredPos = fBack.pos;
