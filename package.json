@@ -1,0 +1,12 @@
+{
+  "name": "cell-racer",
+  "version": "1.0.0",
+  "description": "Cell Racer — 3D WebGL2 immune cell racing game with real-time 2-4 player WebSocket multiplayer",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "ws": "^8.18.0"
+  }
+}
