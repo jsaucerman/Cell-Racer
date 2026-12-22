@@ -2,23 +2,29 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'><circle cx='32' cy='32' r='28' fill='%23d92638'/><circle cx='32' cy='32' r='13' fill='%237a0c18'/></svg>" />
 <title>Cell Racer — 3D Immune Cell Racing</title>
 <style>
-  * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; -webkit-user-select: none; }
+  * {
+    box-sizing: border-box; margin: 0; padding: 0;
+    user-select: none; -webkit-user-select: none;
+    -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent;
+  }
   html, body {
-    width: 100%; height: 100%; overflow: hidden;
+    width: 100%; height: 100%; height: 100dvh; overflow: hidden;
+    overscroll-behavior: none;
     background: #1a060b;
     font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
     color: #fff;
   }
   #game-wrap {
-    position: relative; width: 100%; height: 100%; overflow: hidden;
+    position: relative; width: 100%; height: 100%; height: 100dvh; overflow: hidden;
     background: radial-gradient(circle at center, #4a0e1a 0%, #1c050a 100%);
   }
   canvas#gl {
     position: absolute; inset: 0; width: 100%; height: 100%; display: block;
+    touch-action: none;
   }
 
   /* Speed lines overlay */
@@ -56,7 +62,9 @@
 
   /* Top-left Item Slot */
   #item-box-wrap {
-    position: absolute; top: 16px; left: 16px;
+    position: absolute;
+    top: calc(16px + env(safe-area-inset-top));
+    left: calc(16px + env(safe-area-inset-left));
     display: flex; align-items: center; gap: 10px;
   }
   #item-slot {
@@ -98,8 +106,11 @@
 
   /* Top-center Zone & Alerts */
   #top-center {
-    position: absolute; top: 14px; left: 50%; transform: translateX(-50%);
+    position: absolute;
+    top: calc(14px + env(safe-area-inset-top));
+    left: 50%; transform: translateX(-50%);
     display: flex; flex-direction: column; align-items: center; gap: 6px;
+    max-width: calc(100vw - 24px);
   }
   #zone-banner {
     padding: 5px 14px; border-radius: 999px;
@@ -107,6 +118,7 @@
     background: rgba(20, 8, 12, 0.65);
     border: 1.5px solid rgba(255, 255, 255, 0.22);
     color: #ffd8c9;
+    white-space: nowrap;
   }
   #race-alert {
     font-size: 28px; font-weight: 900; font-style: italic;
@@ -121,7 +133,9 @@
 
   /* Top-right Lap & Timer */
   #race-stats {
-    position: absolute; top: 16px; right: 16px;
+    position: absolute;
+    top: calc(16px + env(safe-area-inset-top));
+    right: calc(16px + env(safe-area-inset-right));
     display: flex; align-items: center; gap: 8px;
   }
   #lap-box {
@@ -151,7 +165,9 @@
 
   /* Bottom-left Minimap */
   #minimap-wrap {
-    position: absolute; bottom: 18px; left: 18px;
+    position: absolute;
+    bottom: calc(18px + env(safe-area-inset-bottom));
+    left: calc(18px + env(safe-area-inset-left));
     padding: 8px;
   }
   canvas#minimap {
@@ -164,7 +180,9 @@
 
   /* Bottom-center Drift & Speed Bar */
   #speed-cluster {
-    position: absolute; bottom: 18px; left: 50%; transform: translateX(-50%);
+    position: absolute;
+    bottom: calc(18px + env(safe-area-inset-bottom));
+    left: 50%; transform: translateX(-50%);
     display: flex; flex-direction: column; align-items: center; gap: 6px;
   }
   #drift-meter-wrap {
@@ -198,7 +216,9 @@
 
   /* Bottom-right Position Badge */
   #pos-badge {
-    position: absolute; bottom: 18px; right: 20px;
+    position: absolute;
+    bottom: calc(18px + env(safe-area-inset-bottom));
+    right: calc(20px + env(safe-area-inset-right));
     display: flex; align-items: flex-start; justify-content: center;
     padding: 6px 18px 8px;
   }
@@ -251,10 +271,17 @@
   #menu-overlay {
     position: absolute; inset: 0;
     display: flex; flex-direction: column; align-items: center; justify-content: space-between;
-    padding: 20px 18px 22px;
+    padding:
+      max(18px, calc(12px + env(safe-area-inset-top)))
+      max(16px, calc(12px + env(safe-area-inset-right)))
+      max(20px, calc(14px + env(safe-area-inset-bottom)))
+      max(16px, calc(12px + env(safe-area-inset-left)));
     background: linear-gradient(180deg, rgba(24, 5, 10, 0.72) 0%, rgba(24, 5, 10, 0.25) 45%, rgba(24, 5, 10, 0.84) 100%);
     z-index: 20;
     overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    touch-action: pan-y;
+    gap: 12px;
   }
   .title-block { text-align: center; max-width: 720px; }
   .title-kicker {
@@ -282,13 +309,6 @@
   .racer-grid {
     display: grid; grid-template-columns: repeat(4, minmax(0, 1fr));
     gap: 10px;
-  }
-  @media (max-width: 720px) {
-    .racer-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-    #item-label-box { display: none; }
-    #controls-tip { display: none; }
-    #minimap-wrap { bottom: 106px; left: 10px; }
-    canvas#minimap { width: 96px; height: 96px; }
   }
   .racer-card {
     cursor: pointer;
@@ -502,7 +522,14 @@
     background: rgba(18, 4, 8, 0.70);
     backdrop-filter: blur(8px);
     -webkit-backdrop-filter: blur(8px);
-    padding: 16px;
+    padding:
+      max(16px, env(safe-area-inset-top))
+      max(16px, env(safe-area-inset-right))
+      max(16px, env(safe-area-inset-bottom))
+      max(16px, env(safe-area-inset-left));
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    touch-action: pan-y;
   }
   .pause-card {
     width: 100%; max-width: 360px;
@@ -531,23 +558,279 @@
   .pause-hint {
     margin-top: 14px; font-size: 12px; color: rgba(255, 235, 228, 0.7);
   }
-
-  /* Mobile Touch Controls */
-  #touch-controls {
-    position: absolute; inset: auto 0 12px 0; pointer-events: none;
-    display: none; justify-content: space-between; padding: 0 14px; z-index: 15;
+  #finish-overlay {
+    padding:
+      max(16px, env(safe-area-inset-top))
+      max(16px, env(safe-area-inset-right))
+      max(16px, env(safe-area-inset-bottom))
+      max(16px, env(safe-area-inset-left));
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    touch-action: pan-y;
   }
-  .touch-group { display: flex; gap: 10px; pointer-events: auto; }
-  .touch-btn {
-    width: 58px; height: 58px; border-radius: 50%;
-    background: rgba(25, 10, 15, 0.72);
-    border: 2px solid rgba(255, 232, 224, 0.42);
-    color: #fff; font-size: 18px; font-weight: 900;
-    display: flex; align-items: center; justify-content: center;
+
+  /* ---- Mobile Touch Controls (Slide-to-Steer + Tilt + Multi-Touch Actions) ---- */
+  #touch-controls {
+    position: absolute;
+    left: calc(12px + env(safe-area-inset-left));
+    right: calc(12px + env(safe-area-inset-right));
+    bottom: calc(14px + env(safe-area-inset-bottom));
+    pointer-events: none;
+    display: none;
+    align-items: flex-end;
+    justify-content: space-between;
+    z-index: 15;
     touch-action: none;
   }
-  .touch-btn.active { background: rgba(255, 204, 68, 0.85); color: #2b0904; }
-  .touch-btn.item-t { border-color: #ffd447; font-size: 13px; }
+  .touch-steer-wrap {
+    display: flex; flex-direction: column; align-items: flex-start; gap: 8px;
+    pointer-events: none;
+  }
+  .touch-tilt-row {
+    display: flex; align-items: center; gap: 6px;
+    pointer-events: auto;
+  }
+  .touch-mini-pill {
+    height: 30px; padding: 0 11px; border-radius: 999px;
+    background: rgba(20, 8, 12, 0.76);
+    border: 1.5px solid rgba(255, 232, 224, 0.36);
+    color: #ffeae2; font-size: 11px; font-weight: 800; letter-spacing: 0.04em;
+    display: inline-flex; align-items: center; justify-content: center; gap: 4px;
+    touch-action: manipulation; cursor: pointer;
+    backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
+  }
+  .touch-mini-pill.on {
+    background: rgba(20, 118, 132, 0.88);
+    border-color: #6ff5ff;
+    color: #e6ffff;
+    box-shadow: 0 0 14px rgba(100, 245, 255, 0.35);
+  }
+  #t-recenter { display: none; padding: 0 9px; font-size: 12px; }
+  #t-recenter.show { display: inline-flex; }
+
+  #steer-pad {
+    position: relative;
+    width: 154px; height: 68px; border-radius: 999px;
+    background: rgba(20, 8, 12, 0.68);
+    border: 2px solid rgba(255, 232, 224, 0.38);
+    box-shadow: 0 8px 24px rgba(0,0,0,0.42), inset 0 0 16px rgba(255, 220, 200, 0.08);
+    backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 0 14px;
+    pointer-events: auto;
+    touch-action: none;
+    transition: border-color 0.15s ease, opacity 0.15s ease;
+  }
+  #steer-pad.active {
+    border-color: rgba(255, 214, 96, 0.9);
+    background: rgba(34, 14, 20, 0.8);
+  }
+  #steer-pad.tilt-mode {
+    border-color: rgba(110, 245, 255, 0.7);
+  }
+  .steer-arrow {
+    font-size: 14px; font-weight: 900; color: rgba(255, 232, 224, 0.42);
+    pointer-events: none; transition: color 0.12s, transform 0.12s;
+  }
+  #steer-pad.steer-left .steer-arrow.left { color: #ffd447; transform: scale(1.22); }
+  #steer-pad.steer-right .steer-arrow.right { color: #ffd447; transform: scale(1.22); }
+  #steer-knob {
+    position: absolute; top: 50%; left: 50%;
+    width: 52px; height: 52px; border-radius: 50%;
+    transform: translate(-50%, -50%);
+    background: radial-gradient(circle at 35% 30%, #fff4db, #ffb647 55%, #cc5418 100%);
+    border: 2.5px solid rgba(255, 248, 232, 0.88);
+    box-shadow: 0 4px 14px rgba(0,0,0,0.5), 0 0 14px rgba(255, 196, 70, 0.35);
+    pointer-events: none;
+    transition: box-shadow 0.12s ease, background 0.15s ease;
+  }
+  #steer-pad.tilt-mode:not(.active) #steer-knob {
+    background: radial-gradient(circle at 35% 30%, #e0ffff, #45e2ff 58%, #0e7c94 100%);
+    box-shadow: 0 4px 14px rgba(0,0,0,0.5), 0 0 16px rgba(80, 240, 255, 0.45);
+  }
+  #steer-sub {
+    position: absolute; bottom: -17px; left: 50%; transform: translateX(-50%);
+    font-size: 9px; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase;
+    color: rgba(255, 234, 226, 0.65); white-space: nowrap; pointer-events: none;
+  }
+
+  .touch-group {
+    display: flex; align-items: flex-end; gap: 10px;
+    pointer-events: auto;
+    touch-action: none;
+  }
+  .touch-btn {
+    position: relative;
+    width: 68px; height: 68px; border-radius: 50%;
+    background: rgba(25, 10, 15, 0.74);
+    border: 2.5px solid rgba(255, 232, 224, 0.45);
+    box-shadow: 0 8px 20px rgba(0,0,0,0.42);
+    backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
+    color: #fff; font-size: 13px; font-weight: 900; letter-spacing: 0.04em;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    touch-action: none;
+    transition: transform 0.08s ease, background 0.1s ease, border-color 0.12s ease;
+  }
+  .touch-btn.drift-t { width: 74px; height: 74px; border-color: rgba(105, 232, 255, 0.72); }
+  .touch-btn.active {
+    background: rgba(255, 204, 68, 0.9); color: #2b0904; border-color: #fff5c2;
+    transform: scale(0.94);
+  }
+  .touch-btn.item-t { border-color: rgba(255, 212, 71, 0.55); font-size: 12px; }
+  .touch-btn.item-t.has-item {
+    border-color: #ffe055;
+    background: rgba(68, 38, 12, 0.84);
+    box-shadow: 0 0 20px rgba(255, 212, 71, 0.45), 0 8px 20px rgba(0,0,0,0.45);
+    animation: itemPulse 0.9s infinite ease-in-out;
+  }
+  #t-item-icon { font-size: 24px; line-height: 1; }
+  #t-item-lbl { font-size: 10px; font-weight: 900; margin-top: 2px; letter-spacing: 0.05em; }
+  #t-item-badge {
+    position: absolute; top: 3px; right: 5px;
+    font-size: 11px; font-weight: 900; color: #ffe066; text-shadow: 0 1px 3px #000;
+  }
+
+  /* ---- Touch-Device HUD Layout (Zero Overlap with Controls) ---- */
+  body.touch-ui #controls-tip,
+  body.touch-ui .controls-bar { display: none; }
+  body.touch-ui #minimap-wrap {
+    bottom: calc(132px + env(safe-area-inset-bottom));
+    left: calc(12px + env(safe-area-inset-left));
+    padding: 6px;
+  }
+  body.touch-ui canvas#minimap { width: 88px; height: 88px; }
+  body.touch-ui #pos-badge {
+    bottom: calc(106px + env(safe-area-inset-bottom));
+    right: calc(14px + env(safe-area-inset-right));
+    padding: 4px 12px 5px;
+  }
+  body.touch-ui #pos-num { font-size: 40px; }
+  body.touch-ui #pos-ord { font-size: 16px; }
+  body.touch-ui #speed-cluster {
+    bottom: calc(16px + env(safe-area-inset-bottom));
+    gap: 4px;
+  }
+  body.touch-ui #drift-meter-wrap { width: 120px; height: 8px; }
+  body.touch-ui #speed-pill { padding: 4px 12px; }
+  body.touch-ui #speed-val { font-size: 20px; }
+  body.touch-ui #speed-unit { font-size: 10px; }
+
+  /* ---- Narrow Portrait Mobile (<= 720px wide) ---- */
+  @media (max-width: 720px) {
+    .racer-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+    .racer-card { padding: 9px 10px; border-radius: 14px; }
+    .racer-bio { font-size: 11px; line-height: 1.25; }
+    .title-sub { font-size: 12px; }
+    .start-row { flex-wrap: wrap; justify-content: center; }
+    #item-label-box { display: none; }
+    #controls-tip { display: none; }
+    #item-box-wrap {
+      top: calc(10px + env(safe-area-inset-top));
+      left: calc(10px + env(safe-area-inset-left));
+    }
+    #item-slot { width: 54px; height: 54px; border-radius: 15px; border-width: 2.5px; }
+    #item-icon { font-size: 24px; }
+    #race-stats {
+      top: calc(10px + env(safe-area-inset-top));
+      right: calc(10px + env(safe-area-inset-right));
+      gap: 5px;
+    }
+    #lap-box { padding: 5px 10px; }
+    #lap-text { font-size: 15px; }
+    #timer-text { font-size: 11px; }
+    .hud-btn { width: 34px; height: 34px; border-radius: 10px; font-size: 14px; }
+    #top-center {
+      top: calc(68px + env(safe-area-inset-top));
+    }
+    #zone-banner { font-size: 10px; padding: 4px 11px; }
+    #race-alert { font-size: 22px; }
+    #minimap-wrap {
+      bottom: calc(134px + env(safe-area-inset-bottom));
+      left: calc(10px + env(safe-area-inset-left));
+      padding: 5px;
+    }
+    canvas#minimap { width: 82px; height: 82px; }
+    #rbc-counter { font-size: 10px; }
+    #steer-pad { width: 140px; height: 64px; }
+    #steer-knob { width: 48px; height: 48px; }
+    .touch-btn { width: 62px; height: 62px; }
+    .touch-btn.drift-t { width: 68px; height: 68px; }
+  }
+
+  /* ---- Very Narrow Portrait (<= 400px wide) ---- */
+  @media (max-width: 400px) {
+    #speed-cluster { bottom: calc(92px + env(safe-area-inset-bottom)); }
+    #steer-pad { width: 132px; height: 60px; }
+    #steer-knob { width: 44px; height: 44px; }
+    .touch-btn { width: 58px; height: 58px; }
+    .touch-btn.drift-t { width: 64px; height: 64px; }
+  }
+
+  /* ---- Short Landscape Phone (<= 500px tall) ---- */
+  @media (max-height: 500px) {
+    #menu-overlay {
+      justify-content: flex-start;
+      padding:
+        max(10px, env(safe-area-inset-top))
+        max(14px, env(safe-area-inset-right))
+        max(12px, env(safe-area-inset-bottom))
+        max(14px, env(safe-area-inset-left));
+      gap: 8px;
+    }
+    .title-kicker { display: none; }
+    h1.game-title { font-size: 26px; }
+    .title-sub { display: none; }
+    .mode-tabs { margin-top: 6px; }
+    .racer-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 7px; }
+    .racer-card { padding: 7px 8px; border-radius: 12px; }
+    .racer-bio { display: none; }
+    .racer-panel { gap: 8px; }
+    .btn-primary { padding: 10px 26px; font-size: 15px; }
+    .btn-secondary { padding: 9px 14px; font-size: 13px; }
+    #item-label-box { display: none; }
+    #item-box-wrap {
+      top: calc(8px + env(safe-area-inset-top));
+      left: calc(10px + env(safe-area-inset-left));
+    }
+    #item-slot { width: 50px; height: 50px; border-radius: 14px; border-width: 2.5px; }
+    #item-icon { font-size: 22px; }
+    #top-center { top: calc(8px + env(safe-area-inset-top)); }
+    #zone-banner { font-size: 10px; padding: 3px 10px; }
+    #race-alert { font-size: 20px; }
+    #race-stats {
+      top: calc(8px + env(safe-area-inset-top));
+      right: calc(10px + env(safe-area-inset-right));
+      gap: 5px;
+    }
+    #lap-box { padding: 4px 10px; }
+    #lap-text { font-size: 15px; }
+    #timer-text { font-size: 11px; }
+    .hud-btn { width: 32px; height: 32px; font-size: 14px; border-radius: 9px; }
+    body.touch-ui #minimap-wrap {
+      top: calc(64px + env(safe-area-inset-top));
+      bottom: auto;
+      left: calc(10px + env(safe-area-inset-left));
+      padding: 4px;
+    }
+    body.touch-ui canvas#minimap { width: 70px; height: 70px; }
+    #rbc-counter { font-size: 9px; }
+    body.touch-ui #pos-badge {
+      bottom: calc(92px + env(safe-area-inset-bottom));
+      right: calc(12px + env(safe-area-inset-right));
+    }
+    body.touch-ui #pos-num { font-size: 34px; }
+    body.touch-ui #pos-ord { font-size: 14px; }
+    #touch-controls { bottom: calc(10px + env(safe-area-inset-bottom)); }
+    #steer-pad { width: 144px; height: 58px; }
+    #steer-knob { width: 44px; height: 44px; }
+    #steer-sub { display: none; }
+    .touch-btn { width: 58px; height: 58px; }
+    .touch-btn.drift-t { width: 64px; height: 64px; }
+    .pause-card { padding: 14px 18px; }
+    .pause-title { font-size: 28px; }
+    .pause-sub { margin: 2px 0 10px; }
+    .pause-actions { gap: 7px; }
+  }
 </style>
 </head>
 <body>
@@ -624,15 +907,27 @@
     <div id="rocket-tip">Hold Gas right after "2" for a Rocket Boost!</div>
   </div>
 
-  <!-- Touch controls -->
+  <!-- Touch controls (Slide-to-Steer + Tilt + Multi-Touch Actions) -->
   <div id="touch-controls">
-    <div class="touch-group">
-      <button class="touch-btn" id="t-left">◀</button>
-      <button class="touch-btn" id="t-right">▶</button>
+    <div class="touch-steer-wrap">
+      <div class="touch-tilt-row">
+        <button type="button" class="touch-mini-pill" id="t-tilt">📱 TILT: OFF</button>
+        <button type="button" class="touch-mini-pill" id="t-recenter" title="Recenter Tilt">◎</button>
+      </div>
+      <div id="steer-pad" role="slider" aria-label="Slide to steer">
+        <span class="steer-arrow left">◀</span>
+        <div id="steer-knob"></div>
+        <span class="steer-arrow right">▶</span>
+        <div id="steer-sub">SLIDE TO STEER</div>
+      </div>
     </div>
     <div class="touch-group">
-      <button class="touch-btn item-t" id="t-item">ITEM</button>
-      <button class="touch-btn" id="t-drift">DRIFT</button>
+      <button type="button" class="touch-btn item-t" id="t-item">
+        <span id="t-item-icon">🎁</span>
+        <span id="t-item-lbl">ITEM</span>
+        <span id="t-item-badge"></span>
+      </button>
+      <button type="button" class="touch-btn drift-t" id="t-drift">DRIFT</button>
     </div>
   </div>
 
@@ -654,6 +949,7 @@
       <div class="start-row" id="solo-actions">
         <button class="btn-primary" id="btn-start">START RACE</button>
         <button class="btn-secondary" id="btn-auto-gas">Auto-Gas: OFF</button>
+        <button class="btn-secondary" id="btn-tilt-steer" style="display:none;">Tilt Steer: OFF</button>
       </div>
 
       <div id="mp-panel">
@@ -696,6 +992,7 @@
         <button class="btn-primary" id="btn-resume">RESUME RACE</button>
         <button class="btn-secondary" id="btn-pause-restart">Restart Race (R)</button>
         <button class="btn-secondary" id="btn-pause-autogas">Auto-Gas: OFF</button>
+        <button class="btn-secondary" id="btn-pause-tilt" style="display:none;">Tilt Steer: OFF</button>
         <button class="btn-secondary" id="btn-pause-menu">Change Cell</button>
       </div>
       <div class="pause-hint">Press <span class="kbd">Esc</span> or <span class="kbd">P</span> to resume</div>
@@ -2164,7 +2461,15 @@ const game = {
 
 const keys = {
   up: false, down: false, left: false, right: false,
-  drift: false, item: false
+  drift: false, item: false,
+  touchSteer: 0, touchSteerActive: false, tiltSteer: 0
+};
+const tilt = {
+  enabled: false,
+  zero: 0,
+  calibrated: false,
+  lastRaw: null,
+  listenerBound: false
 };
 let prevDriftKey = false;
 let prevItemKey = false;
@@ -2440,6 +2745,8 @@ function startRace(seedOverride = null, mpRoom = null) {
   document.getElementById("finish-overlay").style.display = "none";
   document.getElementById("hud").style.display = "block";
   document.getElementById("countdown-overlay").style.display = "flex";
+  if (tilt.enabled) tilt.calibrated = false;
+  syncTouchControlsVisibility();
   updateTrafficLights(0);
   updateHUD();
 }
@@ -2746,7 +3053,11 @@ function updateRacer(r, dt, leaderProg) {
   if (!useAI) {
     gas = (keys.up || game.autoGas) ? 1 : 0;
     brake = keys.down ? 1 : 0;
-    steer = (keys.right ? 1 : 0) - (keys.left ? 1 : 0);
+    const keySteer = (keys.right ? 1 : 0) - (keys.left ? 1 : 0);
+    if (keySteer !== 0) steer = keySteer;
+    else if (keys.touchSteerActive) steer = keys.touchSteer;
+    else if (tilt.enabled) steer = keys.tiltSteer;
+    else steer = 0;
     wantDrift = keys.drift;
     wantItem = keys.item && !prevItemKey;
     prevItemKey = keys.item;
@@ -3095,6 +3406,7 @@ function renderFinishStandings() {
 
 function finishPlayerRace(player) {
   game.mode = "finished";
+  syncTouchControlsVisibility();
   sfx.playFinish(player.place === 1);
   if (mp.inRace) {
     mp.send({
@@ -3266,24 +3578,41 @@ function updateHUD() {
   const cnt = document.getElementById("item-count");
   const name = document.getElementById("item-name");
   const hint = document.getElementById("item-hint");
+  const tItem = document.getElementById("t-item");
+  const tItemIcon = document.getElementById("t-item-icon");
+  const tItemLbl = document.getElementById("t-item-lbl");
+  const tItemBadge = document.getElementById("t-item-badge");
   if (player.itemSpinTimer > 0) {
     slot.classList.remove("ready");
-    icon.textContent = rouletteIcons[Math.floor(game.time * 16) % rouletteIcons.length];
+    const spinIcon = rouletteIcons[Math.floor(game.time * 16) % rouletteIcons.length];
+    icon.textContent = spinIcon;
     cnt.textContent = "";
     name.textContent = "ROLLING...";
     hint.textContent = "Synthesizing bio-boost";
+    tItem.classList.remove("has-item");
+    tItemIcon.textContent = spinIcon;
+    tItemLbl.textContent = "ROLL";
+    tItemBadge.textContent = "";
   } else if (player.item) {
     slot.classList.add("ready");
     icon.textContent = player.item.icon;
     cnt.textContent = player.itemCharges > 1 ? `x${player.itemCharges}` : "";
     name.textContent = player.item.name;
     hint.textContent = `Press E — ${player.item.hint}`;
+    tItem.classList.add("has-item");
+    tItemIcon.textContent = player.item.icon;
+    tItemLbl.textContent = "USE";
+    tItemBadge.textContent = player.itemCharges > 1 ? `x${player.itemCharges}` : "";
   } else {
     slot.classList.remove("ready");
     icon.textContent = "—";
     cnt.textContent = "";
     name.textContent = "NO ITEM";
     hint.textContent = "Hit glowing bio-cubes!";
+    tItem.classList.remove("has-item");
+    tItemIcon.textContent = "🎁";
+    tItemLbl.textContent = "ITEM";
+    tItemBadge.textContent = "";
   }
 
   drawMinimap();
@@ -3987,6 +4316,7 @@ function setPaused(flag) {
   const pauseBtn = document.getElementById("btn-pause");
   if (game.paused) {
     keys.up = keys.down = keys.left = keys.right = keys.drift = keys.item = false;
+    resetTouchInputs();
     if (!mp.inRace) sfx.updateEngine(0, false, false, 0, false);
     const player = game.racers.find(r => r.isPlayer);
     const lapNum = player ? clamp(player.lap || 1, 1, TOTAL_LAPS) : 1;
@@ -3996,12 +4326,14 @@ function setPaused(flag) {
     document.getElementById("btn-pause-restart").style.display = mp.inRace ? "none" : "block";
     document.getElementById("btn-pause-menu").textContent = mp.inRace ? "Leave Online Race" : "Change Cell";
     document.getElementById("btn-pause-autogas").textContent = "Auto-Gas: " + (game.autoGas ? "ON" : "OFF");
+    updateTiltUI();
     overlay.style.display = "flex";
     pauseBtn.textContent = "▶";
   } else {
     overlay.style.display = "none";
     pauseBtn.textContent = "⏸";
   }
+  syncTouchControlsVisibility();
 }
 
 function toggleAutoGas() {
@@ -4071,8 +4403,10 @@ document.getElementById("btn-pause").addEventListener("click", () => setPaused(!
 document.getElementById("btn-resume").addEventListener("click", () => setPaused(false));
 document.getElementById("btn-pause-restart").addEventListener("click", () => startRace());
 document.getElementById("btn-pause-autogas").addEventListener("click", toggleAutoGas);
+document.getElementById("btn-pause-tilt").addEventListener("click", () => toggleTiltSteer());
 document.getElementById("btn-pause-menu").addEventListener("click", () => returnToMenu(false));
 document.getElementById("btn-auto-gas").addEventListener("click", toggleAutoGas);
+document.getElementById("btn-tilt-steer").addEventListener("click", () => toggleTiltSteer());
 
 document.getElementById("btn-cam").addEventListener("click", () => {
   game.closeCam = !game.closeCam;
@@ -4087,6 +4421,7 @@ document.getElementById("btn-mute").addEventListener("click", (e) => {
 function returnToMenu(keepRoom = false) {
   game.paused = false;
   game.mode = "menu";
+  resetTouchInputs();
   if (!keepRoom && mp.room) {
     mp.send({ type: "leave" });
     mp.room = null;
@@ -4101,6 +4436,7 @@ function returnToMenu(keepRoom = false) {
   document.getElementById("menu-overlay").style.display = "flex";
   document.getElementById("speed-lines").style.opacity = "0";
   document.getElementById("mp-hud-badge").style.display = "none";
+  syncTouchControlsVisibility();
   updateLobbyUI();
 }
 
@@ -4157,25 +4493,263 @@ document.addEventListener("visibilitychange", () => {
   }
 });
 
-// Touch controls for mobile/tablet
-const isTouch = ("ontouchstart" in window) || navigator.maxTouchPoints > 0;
-if (isTouch) {
-  document.getElementById("touch-controls").style.display = "flex";
-  game.autoGas = true;
-  document.getElementById("btn-auto-gas").textContent = "Auto-Gas: ON";
+// ---- Mobile Touch Controls (Slide-to-Steer, Multi-Touch Actions & Tilt-to-Steer) ----
+let isTouch = ("ontouchstart" in window) || navigator.maxTouchPoints > 0 ||
+  (window.matchMedia && window.matchMedia("(pointer: coarse)").matches);
+const touchControlsEl = document.getElementById("touch-controls");
+const steerPadEl = document.getElementById("steer-pad");
+const steerKnobEl = document.getElementById("steer-knob");
+const steerSubEl = document.getElementById("steer-sub");
+const tTiltBtn = document.getElementById("t-tilt");
+const tRecenterBtn = document.getElementById("t-recenter");
+const menuTiltBtn = document.getElementById("btn-tilt-steer");
+const pauseTiltBtn = document.getElementById("btn-pause-tilt");
+
+let steerPointerId = null;
+const touchBtnPointers = new Map();
+
+function enableTouchUI() {
+  if (!document.body.classList.contains("touch-ui")) {
+    document.body.classList.add("touch-ui");
+  }
+  if (!game.autoGas) {
+    game.autoGas = true;
+    document.getElementById("btn-auto-gas").textContent = "Auto-Gas: ON";
+    const pg = document.getElementById("btn-pause-autogas");
+    if (pg) pg.textContent = "Auto-Gas: ON";
+  }
+  menuTiltBtn.style.display = "inline-block";
+  pauseTiltBtn.style.display = "block";
+  updateTiltUI();
+  syncTouchControlsVisibility();
 }
-function bindTouch(id, prop) {
+
+function updateSteerKnobVisual(val) {
+  const padW = steerPadEl.clientWidth || 148;
+  const knobW = steerKnobEl.clientWidth || 50;
+  const maxPx = Math.max(24, (padW - knobW) * 0.5 - 6);
+  const dx = clamp(val, -1, 1) * maxPx;
+  steerKnobEl.style.transform = `translate(calc(-50% + ${dx.toFixed(1)}px), -50%)`;
+  steerPadEl.classList.toggle("steer-left", val < -0.14);
+  steerPadEl.classList.toggle("steer-right", val > 0.14);
+}
+
+function resetTouchInputs() {
+  steerPointerId = null;
+  keys.touchSteerActive = false;
+  keys.touchSteer = 0;
+  keys.drift = false;
+  keys.item = false;
+  touchBtnPointers.clear();
+  steerPadEl.classList.remove("active", "steer-left", "steer-right");
+  updateSteerKnobVisual(tilt.enabled ? keys.tiltSteer : 0);
+  document.getElementById("t-drift").classList.remove("active");
+  document.getElementById("t-item").classList.remove("active");
+}
+
+function syncTouchControlsVisibility() {
+  const show = isTouch && !game.paused && (game.mode === "racing" || game.mode === "countdown");
+  touchControlsEl.style.display = show ? "flex" : "none";
+  if (!show) resetTouchInputs();
+}
+
+function updateTiltUI() {
+  const on = tilt.enabled;
+  tTiltBtn.classList.toggle("on", on);
+  tTiltBtn.textContent = on ? "📱 TILT: ON" : "📱 TILT: OFF";
+  tRecenterBtn.classList.toggle("show", on);
+  steerPadEl.classList.toggle("tilt-mode", on);
+  steerSubEl.textContent = on ? "TILT ON • DRAG OVERRIDE" : "SLIDE TO STEER";
+  menuTiltBtn.textContent = "Tilt Steer: " + (on ? "ON" : "OFF");
+  pauseTiltBtn.textContent = "Tilt Steer: " + (on ? "ON" : "OFF");
+  if (!keys.touchSteerActive) updateSteerKnobVisual(on ? keys.tiltSteer : 0);
+}
+
+function getScreenAngle() {
+  let angle = 0;
+  if (screen.orientation && typeof screen.orientation.angle === "number") {
+    angle = screen.orientation.angle;
+  } else if (typeof window.orientation === "number") {
+    angle = window.orientation;
+  }
+  return ((angle % 360) + 360) % 360;
+}
+
+function onDeviceOrientation(e) {
+  if (!tilt.enabled) return;
+  const angle = getScreenAngle();
+  let raw = null;
+  if (angle === 0 && typeof e.gamma === "number") raw = e.gamma;
+  else if (angle === 180 && typeof e.gamma === "number") raw = -e.gamma;
+  else if (angle === 90 && typeof e.beta === "number") raw = e.beta;
+  else if (angle === 270 && typeof e.beta === "number") raw = -e.beta;
+  else if (typeof e.gamma === "number") raw = e.gamma;
+
+  if (raw === null || !Number.isFinite(raw)) return;
+  tilt.lastRaw = raw;
+  if (!tilt.calibrated) {
+    tilt.zero = clamp(raw, -22, 22);
+    tilt.calibrated = true;
+  }
+  const delta = raw - tilt.zero;
+  const deadzone = 3.5;
+  const maxDeg = 24.0;
+  let target = 0;
+  if (Math.abs(delta) > deadzone) {
+    const mag = clamp((Math.abs(delta) - deadzone) / (maxDeg - deadzone), 0, 1);
+    target = Math.sign(delta) * Math.pow(mag, 1.1);
+  }
+  keys.tiltSteer = lerp(keys.tiltSteer, target, 0.30);
+  if (!keys.touchSteerActive) updateSteerKnobVisual(keys.tiltSteer);
+}
+
+function recenterTilt() {
+  if (!tilt.enabled) return;
+  if (tilt.lastRaw !== null) {
+    tilt.zero = clamp(tilt.lastRaw, -35, 35);
+    tilt.calibrated = true;
+  } else {
+    tilt.calibrated = false;
+  }
+  keys.tiltSteer = 0;
+  if (!keys.touchSteerActive) updateSteerKnobVisual(0);
+  if (game.mode === "racing" || game.mode === "countdown") showAlert("TILT CENTERED", 0.8);
+}
+
+async function toggleTiltSteer() {
+  sfx.init();
+  if (tilt.enabled) {
+    tilt.enabled = false;
+    keys.tiltSteer = 0;
+    updateTiltUI();
+    if (game.mode === "racing" || game.mode === "countdown") showAlert("SLIDE STEER", 0.8);
+    return;
+  }
+  if (typeof window.DeviceOrientationEvent === "undefined") {
+    if (game.mode === "racing" || game.mode === "countdown") showAlert("NO TILT SENSOR", 1.1);
+    else setMpStatus("Motion tilt sensor is not available on this device.");
+    return;
+  }
+  if (typeof DeviceOrientationEvent.requestPermission === "function") {
+    try {
+      const res = await DeviceOrientationEvent.requestPermission();
+      if (res !== "granted") {
+        if (game.mode === "racing" || game.mode === "countdown") showAlert("TILT PERMISSION DENIED", 1.2);
+        else setMpStatus("Allow Motion & Orientation access in browser settings to use Tilt Steer.");
+        return;
+      }
+    } catch (_) {
+      if (game.mode === "racing" || game.mode === "countdown") showAlert("TILT UNAVAILABLE", 1.1);
+      return;
+    }
+  }
+  if (!tilt.listenerBound) {
+    window.addEventListener("deviceorientation", onDeviceOrientation, true);
+    tilt.listenerBound = true;
+  }
+  tilt.enabled = true;
+  tilt.calibrated = false;
+  keys.tiltSteer = 0;
+  updateTiltUI();
+  if (game.mode === "racing" || game.mode === "countdown") showAlert("TILT STEER ON", 0.95);
+}
+
+// Re-calibrate tilt neutral point automatically when phone rotates between portrait & landscape
+window.addEventListener("orientationchange", () => {
+  if (tilt.enabled) { tilt.calibrated = false; keys.tiltSteer = 0; }
+});
+if (screen.orientation && screen.orientation.addEventListener) {
+  screen.orientation.addEventListener("change", () => {
+    if (tilt.enabled) { tilt.calibrated = false; keys.tiltSteer = 0; }
+  });
+}
+
+// Slide-to-steer analog thumb pad (uses pointer capture so dragging outside never drops steering!)
+function updateSteerFromPointer(clientX) {
+  const rect = steerPadEl.getBoundingClientRect();
+  const centerX = rect.left + rect.width * 0.5;
+  const maxTravel = Math.max(30, rect.width * 0.42);
+  const raw = clamp((clientX - centerX) / maxTravel, -1, 1);
+  const dz = 0.06;
+  let val = 0;
+  if (Math.abs(raw) > dz) {
+    const mag = (Math.abs(raw) - dz) / (1 - dz);
+    val = Math.sign(raw) * Math.pow(mag, 1.12);
+  }
+  keys.touchSteer = val;
+  updateSteerKnobVisual(val);
+}
+
+steerPadEl.addEventListener("pointerdown", (e) => {
+  e.preventDefault();
+  sfx.init();
+  if (steerPointerId !== null) return;
+  steerPointerId = e.pointerId;
+  keys.touchSteerActive = true;
+  steerPadEl.classList.add("active");
+  try { steerPadEl.setPointerCapture(e.pointerId); } catch (_) {}
+  updateSteerFromPointer(e.clientX);
+});
+steerPadEl.addEventListener("pointermove", (e) => {
+  if (e.pointerId !== steerPointerId) return;
+  e.preventDefault();
+  updateSteerFromPointer(e.clientX);
+});
+function releaseSteerPointer(e) {
+  if (e.pointerId !== steerPointerId) return;
+  steerPointerId = null;
+  keys.touchSteerActive = false;
+  keys.touchSteer = 0;
+  steerPadEl.classList.remove("active", "steer-left", "steer-right");
+  updateSteerKnobVisual(tilt.enabled ? keys.tiltSteer : 0);
+}
+steerPadEl.addEventListener("pointerup", releaseSteerPointer);
+steerPadEl.addEventListener("pointercancel", releaseSteerPointer);
+steerPadEl.addEventListener("lostpointercapture", releaseSteerPointer);
+
+// Multi-touch DRIFT and ITEM buttons with per-pointer capture (never cancels if thumb shifts)
+function bindTouchButton(id, prop) {
   const el = document.getElementById(id);
-  const set = (v) => (e) => { e.preventDefault(); keys[prop] = v; el.classList.toggle("active", v); };
-  el.addEventListener("pointerdown", set(true));
-  el.addEventListener("pointerup", set(false));
-  el.addEventListener("pointercancel", set(false));
-  el.addEventListener("pointerleave", set(false));
+  el.addEventListener("pointerdown", (e) => {
+    e.preventDefault();
+    sfx.init();
+    touchBtnPointers.set(id, e.pointerId);
+    keys[prop] = true;
+    el.classList.add("active");
+    try { el.setPointerCapture(e.pointerId); } catch (_) {}
+  });
+  const release = (e) => {
+    if (touchBtnPointers.get(id) !== e.pointerId) return;
+    touchBtnPointers.delete(id);
+    keys[prop] = false;
+    el.classList.remove("active");
+  };
+  el.addEventListener("pointerup", release);
+  el.addEventListener("pointercancel", release);
+  el.addEventListener("lostpointercapture", release);
 }
-bindTouch("t-left", "left");
-bindTouch("t-right", "right");
-bindTouch("t-drift", "drift");
-bindTouch("t-item", "item");
+bindTouchButton("t-drift", "drift");
+bindTouchButton("t-item", "item");
+
+tTiltBtn.addEventListener("click", (e) => { e.preventDefault(); toggleTiltSteer(); });
+tRecenterBtn.addEventListener("click", (e) => { e.preventDefault(); recenterTilt(); });
+
+// Also unlock audio & activate touch UI automatically if a touch tap occurs on a hybrid device
+window.addEventListener("pointerdown", (e) => {
+  if (e.pointerType === "touch") {
+    sfx.init();
+    if (!isTouch) {
+      isTouch = true;
+      enableTouchUI();
+    }
+  }
+}, { passive: true });
+
+if (isTouch) {
+  enableTouchUI();
+} else {
+  syncTouchControlsVisibility();
+}
 
 /* ============================================================================
  * 12. BOOTSTRAP & MAIN LOOP
