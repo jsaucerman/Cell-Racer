@@ -657,14 +657,13 @@ const RACER_DEFS = [
     id: "neutrophil",
     name: "Neutrophil",
     tag: "First Responder • Balanced",
-    bio: "Multi-lobed nucleus & enzyme granules. Smooth all-rounder built for fast arterial sweeps.",
+    bio: "Ruffled microvilli, 3-lobed nucleus & enzyme granules. Smooth all-rounder built for arterial sweeps.",
     icon: "🧬",
-    swatchBg: "linear-gradient(135deg, #d6f4ff, #54b8e8)",
-    bodyColor: [0.85, 0.94, 1.0],
-    nucleusColor: [0.27, 0.20, 0.62],
-    kartColor: [0.16, 0.58, 0.92],
-    trimColor: [1.0, 0.84, 0.25],
-    mapColor: "#54d1ff",
+    swatchBg: "linear-gradient(135deg, #e8f6ff, #8ea8e6)",
+    bodyColor: [0.92, 0.95, 1.0],
+    nucleusColor: [0.44, 0.22, 0.68],
+    wakeColor: [0.45, 0.92, 1.0],
+    mapColor: "#94d4ff",
     stats: { speed: 4, accel: 4, handling: 4, weight: 3 },
     phys: { maxSpeed: 74, accel: 48, turnRate: 2.35, driftCharge: 1.05, stunScale: 1.0, mass: 1.0 }
   },
@@ -672,13 +671,12 @@ const RACER_DEFS = [
     id: "tcell",
     name: "T Cell",
     tag: "Cytotoxic • Drift Ace",
-    bio: "Studded with TCR receptor forks. Razor-sharp drifting and blazing straightaway speed.",
+    bio: "Studded with forked TCR surface receptors. Razor-sharp banking and blazing straightaway speed.",
     icon: "⚡",
-    swatchBg: "linear-gradient(135deg, #6ef7e8, #0098a6)",
-    bodyColor: [0.20, 0.92, 0.88],
-    nucleusColor: [0.05, 0.36, 0.56],
-    kartColor: [0.06, 0.72, 0.78],
-    trimColor: [1.0, 0.96, 0.48],
+    swatchBg: "linear-gradient(135deg, #74f9ef, #0098a6)",
+    bodyColor: [0.34, 0.94, 0.96],
+    nucleusColor: [0.08, 0.34, 0.62],
+    wakeColor: [0.28, 0.98, 0.96],
     mapColor: "#2bffd8",
     stats: { speed: 5, accel: 3, handling: 5, weight: 2 },
     phys: { maxSpeed: 77, accel: 43, turnRate: 2.65, driftCharge: 1.15, stunScale: 1.12, mass: 0.85 }
@@ -687,13 +685,12 @@ const RACER_DEFS = [
     id: "macrophage",
     name: "Macrophage",
     tag: "Heavy Phagocyte • Tank",
-    bio: "Waving pseudopod arms & heavy bio-cruiser. Shrugs off RBC bumps and bullies rival cells.",
+    bio: "Undulating golden amoeboid pseudopods & kidney nucleus. Shrugs off RBC bumps and bullies rivals.",
     icon: "🛡️",
     swatchBg: "linear-gradient(135deg, #ffe27a, #e67c19)",
-    bodyColor: [1.0, 0.78, 0.28],
-    nucleusColor: [0.68, 0.28, 0.08],
-    kartColor: [0.92, 0.44, 0.10],
-    trimColor: [0.26, 0.92, 0.68],
+    bodyColor: [1.0, 0.76, 0.28],
+    nucleusColor: [0.64, 0.26, 0.08],
+    wakeColor: [1.0, 0.80, 0.28],
     mapColor: "#ffb833",
     stats: { speed: 5, accel: 2, handling: 3, weight: 5 },
     phys: { maxSpeed: 78, accel: 39, turnRate: 2.08, driftCharge: 0.95, stunScale: 0.52, mass: 1.55 }
@@ -702,13 +699,12 @@ const RACER_DEFS = [
     id: "bcell",
     name: "B Cell",
     tag: "Antibody Ace • Turbo",
-    bio: "Crowned with spinning Y-shaped antibodies. Instant launch acceleration & rapid mini-turbos.",
+    bio: "Crowned with branching Y-shaped antibodies. Explosive acceleration & rapid hydrodynamic turbos.",
     icon: "🎯",
     swatchBg: "linear-gradient(135deg, #ff99c2, #e03a7a)",
-    bodyColor: [1.0, 0.50, 0.72],
-    nucleusColor: [0.64, 0.12, 0.36],
-    kartColor: [0.94, 0.24, 0.52],
-    trimColor: [1.0, 0.88, 0.34],
+    bodyColor: [1.0, 0.54, 0.72],
+    nucleusColor: [0.58, 0.14, 0.38],
+    wakeColor: [1.0, 0.56, 0.84],
     mapColor: "#ff66a8",
     stats: { speed: 3, accel: 5, handling: 5, weight: 3 },
     phys: { maxSpeed: 72, accel: 55, turnRate: 2.55, driftCharge: 1.28, stunScale: 0.95, mass: 0.95 }
@@ -1329,7 +1325,23 @@ class MeshBuilder {
     buildHalf(1);
     buildHalf(-1);
   }
-  // Y-shaped Antibody structure
+  // Y-shaped Antibody structure oriented along an arbitrary outward direction
+  addYAntibodyDir(origin, dir, scale, col) {
+    const axis = v3Norm(dir);
+    const ref = Math.abs(axis[1]) < 0.88 ? [0, 1, 0] : [1, 0, 0];
+    const u = v3Norm(v3Cross(axis, ref));
+    const pt = (along, side) => v3Add(origin, v3Add(v3Scale(axis, along * scale), v3Scale(u, side * scale)));
+    const r = 0.055 * scale;
+    const stemTop = pt(0.44, 0);
+    const armL = pt(0.84, -0.34);
+    const armR = pt(0.84,  0.34);
+    this.addCylinderAB(origin, stemTop, r, r * 0.92, 6, col);
+    this.addCylinderAB(stemTop, armL, r * 0.85, r * 0.78, 6, col);
+    this.addCylinderAB(stemTop, armR, r * 0.85, r * 0.78, 6, col);
+    this.addSphere(armL[0], armL[1], armL[2], r * 1.15, r * 1.15, r * 1.15, 5, 4, col);
+    this.addSphere(armR[0], armR[1], armR[2], r * 1.15, r * 1.15, r * 1.15, 5, 4, col);
+  }
+  // Legacy upright Y-Antibody helper (used for homing projectile)
   addYAntibody(ox, oy, oz, scale, col, tiltX=0, tiltZ=0) {
     const rot = (p) => {
       let [x, y, z] = [p[0]*scale, p[1]*scale, p[2]*scale];
@@ -1343,6 +1355,95 @@ class MeshBuilder {
     this.addCylinderAB(rot([0, 0, 0]), rot([0, 0.42, 0]), r, r, 6, col);
     this.addCylinderAB(rot([0, 0.40, 0]), rot([-0.32, 0.78, 0]), r*0.9, r*0.85, 6, col);
     this.addCylinderAB(rot([0, 0.40, 0]), rot([ 0.32, 0.78, 0]), r*0.9, r*0.85, 6, col);
+  }
+  // Sculpted Organic Ruffled Cell Sphere (smooth cellular bumps + exact normals)
+  addOrganicCell(cx, cy, cz, rx, ry, rz, segU, segV, col, bumpAmp=0.07, bumpFreq=4.0, seed=0) {
+    const disp = (nx, ny, nz) => {
+      const f1 = Math.sin(nx * bumpFreq + seed) * Math.cos(ny * bumpFreq * 1.13 - seed * 0.7) * Math.sin(nz * bumpFreq * 0.94 + seed * 1.3);
+      const f2 = Math.sin((nx * 1.7 - ny * 1.3 + nz * 1.5) * bumpFreq * 1.6 + seed) * 0.38;
+      return 1.0 + (f1 + f2) * bumpAmp;
+    };
+    const grid = [];
+    for (let i = 0; i <= segV; i++) {
+      const row = [];
+      const t = (i / segV) * Math.PI;
+      const st = Math.sin(t), ct = Math.cos(t);
+      for (let j = 0; j <= segU; j++) {
+        const p = (j / segU) * Math.PI * 2;
+        const cp = Math.cos(p), sp = Math.sin(p);
+        const ux = st * cp, uy = ct, uz = st * sp;
+        const d = disp(ux, uy, uz);
+        row.push({ p: [cx + ux * rx * d, cy + uy * ry * d, cz + uz * rz * d], n: [0, 0, 0] });
+      }
+      grid.push(row);
+    }
+    // Accumulate smooth vertex normals from adjacent triangles
+    for (let i = 0; i < segV; i++) {
+      for (let j = 0; j < segU; j++) {
+        const a = grid[i][j], b = grid[i][j+1], c = grid[i+1][j], d = grid[i+1][j+1];
+        const addN = (p1, p2, p3) => {
+          const fn = v3Cross(v3Sub(p2.p, p1.p), v3Sub(p3.p, p1.p));
+          for (const q of [p1, p2, p3]) { q.n[0] += fn[0]; q.n[1] += fn[1]; q.n[2] += fn[2]; }
+        };
+        if (i > 0) addN(a, b, c);
+        if (i < segV - 1) addN(b, d, c);
+      }
+    }
+    for (let i = 0; i <= segV; i++) {
+      // Stitch seam normals at j=0 and j=segU
+      const f0 = grid[i][0].n, fl = grid[i][segU].n;
+      const sn = v3Norm([f0[0]+fl[0], f0[1]+fl[1], f0[2]+fl[2]]);
+      grid[i][0].n = sn; grid[i][segU].n = sn;
+      for (let j = 1; j < segU; j++) grid[i][j].n = v3Norm(grid[i][j].n);
+    }
+    for (let i = 0; i < segV; i++) {
+      for (let j = 0; j < segU; j++) {
+        const v00 = grid[i][j], v01 = grid[i][j+1], v10 = grid[i+1][j], v11 = grid[i+1][j+1];
+        if (i > 0) this.pushTri(v00.p, v01.p, v10.p, v00.n, v01.n, v10.n, col);
+        if (i < segV - 1) this.pushTri(v01.p, v11.p, v10.p, v01.n, v11.n, v10.n, col);
+      }
+    }
+  }
+  // Tapered organic microvillus / pseudopod projection with rounded bulb tip
+  addTaperedTendril(base, tip, rBase, rTip, segs, col) {
+    this.addCylinderAB(base, tip, rBase, rTip, segs, col, false);
+    this.addSphere(tip[0], tip[1], tip[2], rTip * 1.08, rTip * 1.08, rTip * 1.08, segs, Math.max(5, segs - 2), col);
+  }
+  // Glowing Plasma Ring Torus (for drift halos & boost shockwave rings)
+  addTorusRing(radius, tubeR, segU, segV, col) {
+    for (let i = 0; i < segU; i++) {
+      const u0 = (i / segU) * Math.PI * 2;
+      const u1 = ((i + 1) / segU) * Math.PI * 2;
+      for (let j = 0; j < segV; j++) {
+        const v0 = (j / segV) * Math.PI * 2;
+        const v1 = ((j + 1) / segV) * Math.PI * 2;
+        const pt = (u, v) => {
+          const cu = Math.cos(u), su = Math.sin(u), cv = Math.cos(v), sv = Math.sin(v);
+          const rr = radius + tubeR * cv;
+          return { p: [rr * cu, rr * su, tubeR * sv], n: v3Norm([cv * cu, cv * su, sv]) };
+        };
+        const a = pt(u0, v0), b = pt(u1, v0), c = pt(u0, v1), d = pt(u1, v1);
+        this.pushTri(a.p, b.p, c.p, a.n, b.n, c.n, col);
+        this.pushTri(b.p, d.p, c.p, b.n, d.n, c.n, col);
+      }
+    }
+  }
+  // Tapered hydrodynamic slipstream wake cone extending along +Z
+  addSlipstream(len, rStart, segs, col) {
+    const tip = [0, 0, len];
+    const base = [0, 0, 0];
+    for (let i = 0; i < segs; i++) {
+      const a0 = (i / segs) * Math.PI * 2;
+      const a1 = ((i + 1) / segs) * Math.PI * 2;
+      const p0 = [Math.cos(a0) * rStart, Math.sin(a0) * rStart, 0];
+      const p1 = [Math.cos(a1) * rStart, Math.sin(a1) * rStart, 0];
+      const n0 = v3Norm([Math.cos(a0), Math.sin(a0), 0.25]);
+      const n1 = v3Norm([Math.cos(a1), Math.sin(a1), 0.25]);
+      const nt = [0, 0, 1];
+      this.pushTri(p0, p1, tip, n0, n1, nt, col);
+      // Soft mid-rib cap
+      this.pushTri(base, p1, p0, [0,0,-1], [0,0,-1], [0,0,-1], col);
+    }
   }
   upload(gl) {
     const vao = gl.createVertexArray();
@@ -1375,6 +1476,9 @@ uniform mat4 uProj;
 uniform mat4 uView;
 uniform mat4 uModel;
 uniform mat3 uNormMat;
+uniform float uTime;
+uniform float uWobble;
+uniform float uWobbleSeed;
 
 out vec3 vWorldPos;
 out vec3 vNorm;
@@ -1382,7 +1486,16 @@ out vec3 vCol;
 out vec2 vUv;
 
 void main() {
-  vec4 wp = uModel * vec4(aPos, 1.0);
+  vec3 p = aPos;
+  if (uWobble > 0.001) {
+    float t = uTime;
+    float w1 = sin(p.x * 3.8 + t * 3.6 + uWobbleSeed)
+             * cos(p.y * 4.1 - t * 2.9 + uWobbleSeed * 0.7)
+             * sin(p.z * 3.9 + t * 3.3);
+    float w2 = sin((p.x + p.y - p.z) * 6.5 + t * 4.8 + uWobbleSeed) * 0.35;
+    p += aNorm * (w1 + w2) * uWobble;
+  }
+  vec4 wp = uModel * vec4(p, 1.0);
   vWorldPos = wp.xyz;
   vNorm = normalize(uNormMat * aNorm);
   vCol = aCol;
@@ -1390,7 +1503,7 @@ void main() {
   gl_Position = uProj * uView * wp;
 }`;
 
-// Glossy Mario-Kart Biological Object Shader (Half-Lambert + Specular + Rim Glow + Depth Fog)
+// Photorealistic Biological Subsurface + Wet Specular + Fresnel Glass-Cytoplasm Shader
 const OBJ_FS = `#version 300 es
 precision highp float;
 in vec3 vWorldPos;
@@ -1406,43 +1519,56 @@ uniform float uSpecPower;
 uniform float uRimStrength;
 uniform vec3 uFogColor;
 uniform float uTime;
+uniform float uGlass;
 
 out vec4 outColor;
 
 void main() {
   vec3 N = normalize(vNorm);
   vec3 V = normalize(uCamPos - vWorldPos);
-  vec3 L1 = normalize(vec3(0.35, 0.88, 0.32));
-  vec3 L2 = normalize(vec3(-0.6, 0.3, -0.7));
+  vec3 L1 = normalize(vec3(0.32, 0.90, 0.28));
+  vec3 L2 = normalize(vec3(-0.62, 0.35, -0.70));
 
-  float diff1 = dot(N, L1) * 0.5 + 0.5;
-  diff1 = diff1 * diff1 * 0.88 + 0.20;
-  float diff2 = max(dot(N, L2), 0.0) * 0.35;
+  // Subsurface scattering wrap diffuse
+  float diff1 = clamp(dot(N, L1) * 0.55 + 0.52, 0.0, 1.0);
+  diff1 = diff1 * diff1 * 0.85 + 0.24;
+  float diff2 = max(dot(N, L2), 0.0) * 0.34;
 
+  // Dual wet biological specular (sharp wet glint + soft glossy sheen)
   vec3 H = normalize(L1 + V);
-  float spec = pow(max(dot(N, H), 0.0), uSpecPower) * 0.65;
+  float ndh = max(dot(N, H), 0.0);
+  float specTight = pow(ndh, uSpecPower) * 0.78;
+  float specSoft  = pow(ndh, max(8.0, uSpecPower * 0.22)) * 0.18;
 
-  float fresnel = pow(1.0 - max(dot(N, V), 0.0), 2.4);
+  float ndv = max(dot(N, V), 0.0);
+  float fresnel = pow(1.0 - ndv, 2.2);
 
   vec3 base = vCol * uTint;
-  vec3 lit = base * (diff1 + diff2) + vec3(1.0, 0.96, 0.92) * spec;
-  lit += mix(base, vec3(1.0, 0.94, 0.88), 0.25) * fresnel * uRimStrength;
+  vec3 lit = base * (diff1 + diff2) + vec3(1.0, 0.97, 0.94) * (specTight + specSoft);
+  lit += mix(base, vec3(1.0, 0.96, 0.92), uGlass > 0.5 ? 0.58 : 0.25) * fresnel * uRimStrength;
   lit += uEmissive;
+
+  // Realistic glass-cytoplasm opacity: crystal clear center, luminous thick rim!
+  float finalAlpha = uAlpha;
+  if (uGlass > 0.5) {
+    finalAlpha = clamp(uAlpha * (0.34 + 1.55 * fresnel) + specTight * 0.45, 0.12, 0.95);
+  }
 
   float dist = length(uCamPos - vWorldPos);
   float fog = clamp((dist - 55.0) / 185.0, 0.0, 0.86);
   vec3 finalCol = mix(lit, uFogColor, fog);
 
-  outColor = vec4(finalCol, uAlpha);
+  outColor = vec4(finalCol, finalAlpha);
 }`;
 
-// Procedural Organic Blood Vessel Tunnel Shader (Endothelial Cells + Heartbeat Pulse + Racing Lane Guides + Start Checkers!)
+// Procedural Wet Cobblestone Endothelial Blood Vessel Shader (Voronoi Cells + Bump Normals + Heartbeat Pulse!)
 const TUNNEL_VS = `#version 300 es
 precision highp float;
 layout(location=0) in vec3 aPos;
 layout(location=1) in vec3 aNorm;
 layout(location=2) in vec3 aZone;
 layout(location=3) in vec2 aUv; // x = s, y = angle (-PI .. PI)
+layout(location=4) in vec3 aTan;
 
 uniform mat4 uProj;
 uniform mat4 uView;
@@ -1450,6 +1576,7 @@ uniform float uTime;
 
 out vec3 vWorldPos;
 out vec3 vNorm;
+out vec3 vTan;
 out vec3 vZone;
 out vec2 vUv;
 out float vPulse;
@@ -1458,9 +1585,10 @@ void main() {
   // Traveling systolic heartbeat wave along vessel length s
   float wave = sin(aUv.x * 0.055 - uTime * 4.4);
   float pulse = pow(max(wave, 0.0), 4.0);
-  vec3 displaced = aPos - aNorm * (pulse * 0.38); // slight outward expansion on heartbeat
+  vec3 displaced = aPos - aNorm * (pulse * 0.42);
   vWorldPos = displaced;
   vNorm = normalize(aNorm);
+  vTan = normalize(aTan);
   vZone = aZone;
   vUv = aUv;
   vPulse = pulse;
@@ -1471,6 +1599,7 @@ const TUNNEL_FS = `#version 300 es
 precision highp float;
 in vec3 vWorldPos;
 in vec3 vNorm;
+in vec3 vTan;
 in vec3 vZone;
 in vec2 vUv;
 in float vPulse;
@@ -1482,74 +1611,123 @@ uniform vec3 uFogColor;
 
 out vec4 outColor;
 
+vec2 hash22(vec2 p) {
+  p = vec2(dot(p, vec2(127.1, 311.7)), dot(p, vec2(269.5, 183.3)));
+  return fract(sin(p) * 43758.5453);
+}
+
+// Seam-free 2D Voronoi cellular endothelial cobblestone pattern (wraps around periodY = 18)
+vec2 endothelialCell(vec2 p, float periodY) {
+  vec2 n = floor(p);
+  vec2 f = fract(p);
+  float d1 = 8.0;
+  float d2 = 8.0;
+  for (int j = -1; j <= 1; j++) {
+    for (int i = -1; i <= 1; i++) {
+      vec2 g = vec2(float(i), float(j));
+      vec2 cellId = n + g;
+      cellId.y = mod(cellId.y + periodY, periodY);
+      vec2 o = 0.16 + 0.68 * hash22(cellId);
+      vec2 r = g + o - f;
+      float d = dot(r, r);
+      if (d < d1) { d2 = d1; d1 = d; }
+      else if (d < d2) { d2 = d; }
+    }
+  }
+  float edge = sqrt(d2) - sqrt(d1);
+  float pillow = pow(smoothstep(0.0, 0.42, edge), 0.72);
+  return vec2(pillow, sqrt(d1));
+}
+
 void main() {
   float s = vUv.x;
-  float phi = vUv.y; // -PI/2 is bottom center of road
+  float phi = vUv.y; // -PI/2 is bottom center of bloodstream channel
 
-  // Zone base tissue colors: Arterial Scarlet, Capillary Coral-Amber, Venous Cerulean-Teal
-  vec3 cArtery   = vec3(0.76, 0.14, 0.22);
-  vec3 cCapillary = vec3(0.84, 0.34, 0.20);
-  vec3 cVenous   = vec3(0.14, 0.42, 0.58);
+  // Map (s, phi) to seam-free endothelial tile coordinates (18 cells around vessel circumference)
+  float periodY = 18.0;
+  vec2 cellUV = vec2(s * 0.22, (phi + 3.14159265) / 6.2831853 * periodY);
+
+  // Evaluate cobblestone pillow height & analytical tangent-space bump gradient
+  vec2 c0 = endothelialCell(cellUV, periodY);
+  float h0 = c0.x;
+  float eps = 0.045;
+  float hU = endothelialCell(cellUV + vec2(eps, 0.0), periodY).x;
+  float hV = endothelialCell(cellUV + vec2(0.0, eps), periodY).x;
+
+  vec3 N = normalize(vNorm);
+  vec3 T = normalize(vTan);
+  vec3 B = normalize(cross(N, T));
+  vec3 Nb = normalize(N - T * ((hU - h0) / eps) * 0.32 - B * ((hV - h0) / eps) * 0.32);
+
+  // Rich vascular tissue palettes: Arterial Crimson-Coral, Capillary Amber-Rose, Venous Cerulean-Teal
+  vec3 cArtery    = vec3(0.66, 0.14, 0.17);
+  vec3 cCapillary = vec3(0.76, 0.30, 0.18);
+  vec3 cVenous    = vec3(0.11, 0.38, 0.48);
   vec3 baseWall = cArtery * vZone.x + cCapillary * vZone.y + cVenous * vZone.z;
 
-  // Endothelial cellular cobblestone pattern + longitudinal muscle ridges
-  float cellA = sin(s * 0.55 + sin(phi * 7.0) * 0.8) * sin(phi * 14.0 + cos(s * 0.25) * 0.6);
-  float ribs = 0.5 + 0.5 * sin(s * 0.42);
-  float ridgeHighlight = smoothstep(0.65, 1.0, ribs) * 0.16;
+  // Darker maroon/teal crevices between plump glowing endothelial cell pillows
+  vec3 creviceCol = baseWall * 0.36;
+  vec3 pillowCol  = baseWall * 1.18 + vec3(0.12, 0.06, 0.05) * (1.0 - vZone.z) + vec3(0.04, 0.12, 0.14) * vZone.z;
+  vec3 tissue = mix(creviceCol, pillowCol, h0);
+
+  // Subtle branching sub-endothelial venules visible in the Venous Return Tunnel
+  if (vZone.z > 0.1) {
+    float veinWave = abs(sin(s * 0.14 + sin(phi * 3.0) * 1.6) * cos(phi * 2.5 - s * 0.05));
+    float veinMask = (1.0 - smoothstep(0.0, 0.055, veinWave)) * vZone.z;
+    tissue = mix(tissue, vec3(0.24, 0.09, 0.14), veinMask * 0.45);
+  }
 
   // Signed lateral offset from bottom center (-PI/2)
   float dPhi = phi + 1.5707963;
-  // Normalize dPhi to [-PI, PI]
   dPhi = mod(dPhi + 3.14159265, 6.2831853) - 3.14159265;
   float absLat = abs(dPhi);
 
-  // Subtle brighter plasma-peach racing roadway floor along bottom arc (|dPhi| < 0.84)
-  // High contrast against deep ruby-red Red Blood Cells!
-  float roadMask = 1.0 - smoothstep(0.80, 0.94, absLat);
-  vec3 roadSurface = mix(baseWall * 0.95 + vec3(0.28, 0.24, 0.20), vec3(0.92, 0.68, 0.62) * vZone.x + vec3(0.95, 0.78, 0.60) * vZone.y + vec3(0.56, 0.80, 0.88) * vZone.z, 0.58);
-  vec3 roadTint = mix(roadSurface, baseWall * 0.78, 1.0 - roadMask);
+  // Luminous backlit plasma channel floor along the lower arc (gives crisp figure-ground contrast for ruby RBCs!)
+  float floorMask = 1.0 - smoothstep(0.76, 0.96, absLat);
+  vec3 plasmaFloor = vec3(0.92, 0.56, 0.50) * vZone.x + vec3(0.96, 0.68, 0.48) * vZone.y + vec3(0.32, 0.68, 0.76) * vZone.z;
+  vec3 col = mix(tissue, mix(tissue, plasmaFloor * (0.62 + 0.42 * h0), 0.56), floorMask);
 
-  // Crisp Mario Kart-style curb / endothelial border stripes at |dPhi| ≈ 0.88
-  float curbBand = smoothstep(0.80, 0.84, absLat) * (1.0 - smoothstep(0.95, 1.00, absLat));
-  float curbCheck = step(0.0, sin(s * 0.95));
-  vec3 curbColor = mix(vec3(1.0, 0.95, 0.88), vec3(1.0, 0.56, 0.16), curbCheck);
+  // Subtle organic bioluminescent margin ridges (replaces painted kart curbs while preserving clear corner reads!)
+  float marginBand = smoothstep(0.80, 0.87, absLat) * (1.0 - smoothstep(0.89, 0.97, absLat));
+  float marginFlow = 0.55 + 0.45 * sin(s * 0.45 - uTime * 3.6);
+  vec3 marginGlow = mix(vec3(1.0, 0.74, 0.48), vec3(0.42, 0.96, 1.0), vZone.z);
+  col = mix(col, marginGlow, marginBand * 0.42 * marginFlow);
 
-  // Center dashed flow guide line
-  float centerBand = 1.0 - smoothstep(0.025, 0.045, absLat);
-  float centerDash = smoothstep(0.2, 0.4, sin(s * 0.65 - uTime * 2.5));
-  vec3 col = roadTint;
-  col += vec3(0.08, 0.05, 0.04) * cellA * 0.5 + vec3(0.11, 0.07, 0.06) * ridgeHighlight;
-  col = mix(col, vec3(1.0, 0.96, 0.82), centerBand * centerDash * 0.42);
-  col = mix(col, curbColor, curbBand * 0.86);
+  // Soft pulsing plasma-flow directional guide dashes down centerline
+  float centerBand = 1.0 - smoothstep(0.02, 0.05, absLat);
+  float centerDash = smoothstep(0.35, 0.65, sin(s * 0.55 - uTime * 4.0));
+  col += marginGlow * centerBand * centerDash * 0.22;
 
-  // Upper ceiling bio-luminescent skylight strips (makes the tunnel bright & readable!)
-  float ceilMask = smoothstep(1.9, 2.8, absLat);
-  col += vec3(0.26, 0.14, 0.16) * ceilMask * (0.65 + 0.35 * sin(s * 0.25 - uTime * 2.0));
+  // Translucent dorsal backlight through upper vessel ceiling
+  float ceilMask = smoothstep(1.9, 2.85, absLat);
+  col += (vec3(0.24, 0.12, 0.11) * (1.0 - vZone.z) + vec3(0.10, 0.24, 0.28) * vZone.z) * ceilMask;
 
-  // Start / Finish Checkered Line at s near 0 or uTrackLen
+  // Luminous Start / Finish Bio-Ring Line on floor at s ≈ 0
   float sDist = min(s, uTrackLen - s);
-  if (sDist < 4.5 && absLat < 0.95) {
-    float cx = floor(dPhi * 9.0);
-    float cs = floor(s * 0.55);
-    float chk = mod(cx + cs, 2.0);
-    vec3 chkCol = mix(vec3(0.12, 0.06, 0.08), vec3(1.0, 0.98, 0.94), chk);
-    col = mix(col, chkCol, 0.92);
+  if (sDist < 3.6 && absLat < 0.92) {
+    float linePulse = 0.72 + 0.28 * sin(dPhi * 14.0 + uTime * 4.0);
+    float ringBand = 1.0 - smoothstep(1.6, 3.6, sDist);
+    col = mix(col, vec3(1.0, 0.94, 0.74), ringBand * 0.62 * linePulse);
   }
 
-  // Heartbeat systolic glow
-  col += vec3(0.28, 0.10, 0.07) * vPulse;
+  // Heartbeat systolic warm pulse
+  col += (vec3(0.24, 0.08, 0.06) * (1.0 - vZone.z) + vec3(0.05, 0.14, 0.18) * vZone.z) * vPulse;
 
-  // Lighting + Subsurface Glow
-  vec3 N = normalize(vNorm);
+  // Wet Biological Lighting: Wrap Diffuse + Glossy Wet Specular off Cobblestones + Subsurface Fresnel!
   vec3 V = normalize(uCamPos - vWorldPos);
-  float ndv = max(dot(N, V), 0.0);
-  float fresnel = pow(1.0 - ndv, 2.0);
-  float wrapLight = 0.62 + 0.38 * max(N.y * 0.5 + 0.5, 0.2);
+  vec3 L1 = normalize(vec3(0.25, 0.92, 0.30));
+  vec3 H = normalize(L1 + V);
+  float wetSpec = pow(max(dot(Nb, H), 0.0), 34.0) * (0.28 + 0.38 * h0);
+  float ndv = max(dot(Nb, V), 0.0);
+  float fresnel = pow(1.0 - ndv, 2.2);
+  float wrapLight = 0.58 + 0.42 * max(dot(Nb, L1) * 0.5 + 0.5, 0.25);
 
-  vec3 lit = col * wrapLight + vec3(1.0, 0.58, 0.48) * fresnel * 0.22;
+  vec3 lit = col * wrapLight
+           + vec3(1.0, 0.92, 0.88) * wetSpec
+           + mix(vec3(1.0, 0.55, 0.44), vec3(0.40, 0.88, 0.96), vZone.z) * fresnel * 0.26;
 
   float dist = length(uCamPos - vWorldPos);
-  float fog = clamp((dist - 48.0) / 178.0, 0.0, 0.90);
+  float fog = clamp((dist - 46.0) / 176.0, 0.0, 0.90);
   outColor = vec4(mix(lit, uFogColor, fog), 1.0);
 }`;
 
@@ -1576,13 +1754,14 @@ function createProgram(gl, vsSrc, fsSrc) {
 /* ---- Build All Procedural 3D Assets ---- */
 function buildTunnelMesh(gl, track) {
   const N = track.samples.length;
-  const segs = 28;
-  const pos = [], norm = [], zone = [], uv = [];
-  const pushV = (p, n, z, s, phi) => {
+  const segs = 32;
+  const pos = [], norm = [], zone = [], uv = [], tan = [];
+  const pushV = (p, n, z, s, phi, t) => {
     pos.push(p[0], p[1], p[2]);
     norm.push(n[0], n[1], n[2]);
     zone.push(z[0], z[1], z[2]);
     uv.push(s, phi);
+    tan.push(t[0], t[1], t[2]);
   };
   const ringPts = (idx) => {
     const sp = track.samples[idx % N];
@@ -1592,12 +1771,11 @@ function buildTunnelMesh(gl, track) {
       const phi = -Math.PI + (j / segs) * Math.PI * 2;
       const cp = Math.cos(phi), sphi = Math.sin(phi);
       const rad = v3Add(v3Scale(sp.R, cp), v3Scale(sp.U, sphi));
-      // Subtle organic wall undulation away from road floor
       const dPhi = Math.abs(((phi + Math.PI*0.5 + Math.PI) % (Math.PI*2) + Math.PI*2) % (Math.PI*2) - Math.PI);
-      const bump = dPhi > 0.95 ? Math.sin(sVal * 0.25 + phi * 5.0) * 0.35 : 0;
+      const bump = dPhi > 0.92 ? Math.sin(sVal * 0.22 + phi * 5.0) * 0.42 : 0;
       const p = v3Add(sp.pos, v3Scale(rad, sp.radius + bump));
       const n = v3Scale(rad, -1); // inward normal
-      arr.push({ p, n, z: sp.zoneMix, s: sVal, phi });
+      arr.push({ p, n, z: sp.zoneMix, s: sVal, phi, t: sp.T });
     }
     return arr;
   };
@@ -1606,14 +1784,13 @@ function buildTunnelMesh(gl, track) {
     const curr = ringPts(i);
     for (let j = 0; j < segs; j++) {
       const a = prev[j], b = prev[j+1], c = curr[j], d = curr[j+1];
-      // Inward facing triangles
-      pushV(a.p, a.n, a.z, a.s, a.phi);
-      pushV(c.p, c.n, c.z, c.s, c.phi);
-      pushV(b.p, b.n, b.z, b.s, b.phi);
+      pushV(a.p, a.n, a.z, a.s, a.phi, a.t);
+      pushV(c.p, c.n, c.z, c.s, c.phi, c.t);
+      pushV(b.p, b.n, b.z, b.s, b.phi, b.t);
 
-      pushV(b.p, b.n, b.z, b.s, b.phi);
-      pushV(c.p, c.n, c.z, c.s, c.phi);
-      pushV(d.p, d.n, d.z, d.s, d.phi);
+      pushV(b.p, b.n, b.z, b.s, b.phi, b.t);
+      pushV(c.p, c.n, c.z, c.s, c.phi, c.t);
+      pushV(d.p, d.n, d.z, d.s, d.phi, d.t);
     }
     prev = curr;
   }
@@ -1630,182 +1807,174 @@ function buildTunnelMesh(gl, track) {
   mk(norm, 1, 3);
   mk(zone, 2, 3);
   mk(uv, 3, 2);
+  mk(tan, 4, 3);
   gl.bindVertexArray(null);
   return { vao, count: pos.length / 3 };
 }
 
+// Fibonacci sphere unit directions for realistic 3D receptor / microvilli distribution
+function fibSphereDirs(count) {
+  const dirs = [];
+  const golden = Math.PI * (3 - Math.sqrt(5));
+  for (let i = 0; i < count; i++) {
+    const y = 1 - (i / Math.max(1, count - 1)) * 2;
+    const r = Math.sqrt(Math.max(0, 1 - y * y));
+    const theta = golden * i;
+    dirs.push([Math.cos(theta) * r, y, Math.sin(theta) * r]);
+  }
+  return dirs;
+}
+
 function buildRacerMeshes(gl, def) {
-  // 1. Opaque inner anatomy + kart chassis
+  // Pure Biologically Realistic 3D Immune Cells (NO karts, NO wheels!)
   const opaque = new MeshBuilder();
-  const kc = def.kartColor;
-  const tc = def.trimColor;
+  const membrane = new MeshBuilder();
+  const cy = 1.48;
   const nc = def.nucleusColor;
-  const dark = [0.16, 0.14, 0.18];
-  const rim = [0.95, 0.96, 1.0];
-
-  const isHeavy = def.id === "macrophage";
-  const wScale = isHeavy ? 1.24 : (def.id === "tcell" ? 0.94 : 1.0);
-
-  // Sleek Mario Kart-style Bio-Kart hull (forward is -Z)
-  opaque.addBox(0, 0.56, 0.1, 1.75*wScale, 0.44, 2.75*wScale, kc);
-  // Tapered front nose cone
-  opaque.addBox(0, 0.52, -1.52*wScale, 1.15*wScale, 0.34, 0.85, tc);
-  opaque.addSphere(0, 0.54, -1.85*wScale, 0.58*wScale, 0.24, 0.36, 10, 8, kc);
-  // Side bumper pods
-  opaque.addBox(-0.98*wScale, 0.46, 0.15, 0.36, 0.34, 1.85*wScale, tc);
-  opaque.addBox( 0.98*wScale, 0.46, 0.15, 0.36, 0.34, 1.85*wScale, tc);
-  // Rear spoiler / bio-wing
-  opaque.addBox(0, 1.15, 1.38*wScale, 1.85*wScale, 0.12, 0.42, tc);
-  opaque.addBox(-0.68*wScale, 0.90, 1.34*wScale, 0.14, 0.52, 0.30, kc);
-  opaque.addBox( 0.68*wScale, 0.90, 1.34*wScale, 0.14, 0.52, 0.30, kc);
-  // Twin exhaust plasma nozzles at rear (+Z)
-  opaque.addCylinderAB([-0.46*wScale, 0.65, 1.32*wScale], [-0.52*wScale, 0.78, 1.85*wScale], 0.19, 0.24, 10, [0.32, 0.35, 0.42]);
-  opaque.addCylinderAB([ 0.46*wScale, 0.65, 1.32*wScale], [ 0.52*wScale, 0.78, 1.85*wScale], 0.19, 0.24, 10, [0.32, 0.35, 0.42]);
-  // Inner exhaust glow rings
-  opaque.addSphere(-0.52*wScale, 0.78, 1.86*wScale, 0.15, 0.15, 0.08, 8, 6, [1.0, 0.85, 0.35]);
-  opaque.addSphere( 0.52*wScale, 0.78, 1.86*wScale, 0.15, 0.15, 0.08, 8, 6, [1.0, 0.85, 0.35]);
-
-  // 4 chunky Mario Kart wheels (tires + bright hubs)
-  const wheelPos = [
-    [-1.12*wScale, 0.42, -1.02*wScale],
-    [ 1.12*wScale, 0.42, -1.02*wScale],
-    [-1.18*wScale, 0.48,  0.98*wScale],
-    [ 1.18*wScale, 0.48,  0.98*wScale]
-  ];
-  wheelPos.forEach(([wx, wy, wz], idx) => {
-    const r = idx < 2 ? 0.40 : 0.48;
-    const th = idx < 2 ? 0.32 : 0.40;
-    const sgn = wx < 0 ? -1 : 1;
-    opaque.addCylinderAB([wx - sgn*th*0.5, wy, wz], [wx + sgn*th*0.5, wy, wz], r, r, 14, dark);
-    opaque.addCylinderAB([wx - sgn*(th*0.52), wy, wz], [wx + sgn*(th*0.52), wy, wz], r*0.52, r*0.52, 10, rim);
-  });
-
-  // ---- Immune Cell Driver Anatomy (distinct silhouettes!) ----
-  const cy = 1.62;
-  const cRad = isHeavy ? 1.05 : 0.86;
-
-  // Racing Goggles / Expressive Visor on front (-Z)
-  opaque.addBox(0, cy + 0.12, -(cRad*0.86), 0.92, 0.28, 0.26, [0.10, 0.14, 0.24]);
-  opaque.addBox(-0.22, cy + 0.12, -(cRad*0.97), 0.28, 0.16, 0.08, [0.55, 0.96, 1.0]);
-  opaque.addBox( 0.22, cy + 0.12, -(cRad*0.97), 0.28, 0.16, 0.08, [0.55, 0.96, 1.0]);
+  const bc = def.bodyColor;
 
   if (def.id === "neutrophil") {
-    // Iconic 3-lobed (polymorphonuclear) nucleus visible inside translucent membrane!
-    opaque.addSphere(-0.34, cy + 0.06,  0.12, 0.28, 0.30, 0.26, 10, 8, nc);
-    opaque.addSphere( 0.34, cy + 0.08,  0.10, 0.27, 0.29, 0.25, 10, 8, nc);
-    opaque.addSphere( 0.00, cy + 0.26, -0.14, 0.25, 0.24, 0.24, 10, 8, nc);
-    opaque.addCylinderAB([-0.30, cy+0.08, 0.10], [0.0, cy+0.24, -0.10], 0.07, 0.07, 6, nc);
-    opaque.addCylinderAB([ 0.30, cy+0.08, 0.10], [0.0, cy+0.24, -0.10], 0.07, 0.07, 6, nc);
-    // Azurophilic enzyme granules dotted inside
-    const grans = [[-0.45,-0.25,0.22],[0.42,-0.22,0.28],[0.15,-0.32,-0.26],[-0.25,0.42,0.25],[0.28,0.40,0.20],[0.0,-0.20,0.45]];
-    for (const g of grans) opaque.addSphere(g[0], cy+g[1], g[2], 0.10, 0.10, 0.10, 7, 5, [0.95, 0.45, 0.72]);
-  } else if (def.id === "tcell") {
-    // Huge dense round lymphocyte nucleus + spiky golden-cyan TCR surface receptors
-    opaque.addSphere(0, cy, 0.04, 0.56, 0.56, 0.54, 12, 10, nc);
-    const dirs = [
-      [0, 1, 0], [0.7, 0.7, 0], [-0.7, 0.7, 0], [0, 0.72, 0.7],
-      [0.85, 0.2, 0.45], [-0.85, 0.2, 0.45], [0.6, 0.55, -0.5], [-0.6, 0.55, -0.5],
-      [0.42, 0.85, 0.32], [-0.42, 0.85, 0.32]
-    ];
-    for (const d of dirs) {
-      const dn = v3Norm(d);
-      const baseP = [dn[0]*cRad*0.92, cy + dn[1]*cRad*0.92, dn[2]*cRad*0.92];
-      const tipP  = [dn[0]*(cRad+0.36), cy + dn[1]*(cRad+0.36), dn[2]*(cRad+0.36)];
-      opaque.addCylinderAB(baseP, tipP, 0.055, 0.085, 6, tc);
-      opaque.addSphere(tipP[0], tipP[1], tipP[2], 0.095, 0.095, 0.095, 6, 5, [1.0, 0.98, 0.65]);
+    const cRad = 1.26;
+    // Iconic 3-lobed polymorphonuclear violet-purple nucleus + chromatin bridges!
+    const lobe1 = [-0.46, cy - 0.08,  0.14];
+    const lobe2 = [ 0.44, cy - 0.12,  0.16];
+    const lobe3 = [ 0.02, cy + 0.42, -0.10];
+    opaque.addOrganicCell(lobe1[0], lobe1[1], lobe1[2], 0.36, 0.40, 0.34, 14, 10, nc, 0.09, 3.8, 1.1);
+    opaque.addOrganicCell(lobe2[0], lobe2[1], lobe2[2], 0.38, 0.36, 0.34, 14, 10, [nc[0]*1.08, nc[1]*0.95, nc[2]*1.05], 0.09, 3.8, 2.4);
+    opaque.addOrganicCell(lobe3[0], lobe3[1], lobe3[2], 0.36, 0.34, 0.34, 14, 10, [nc[0]*0.92, nc[1]*1.05, nc[2]*1.10], 0.09, 3.8, 3.7);
+    opaque.addCylinderAB(lobe1, lobe3, 0.11, 0.09, 8, nc);
+    opaque.addCylinderAB(lobe2, lobe3, 0.11, 0.09, 8, nc);
+    opaque.addCylinderAB(lobe1, lobe2, 0.075, 0.075, 6, [nc[0]*0.85, nc[1]*0.85, nc[2]*0.95]);
+
+    // 26 speckled azurophilic & specific enzyme granules suspended inside cytoplasm
+    const granDirs = fibSphereDirs(26);
+    granDirs.forEach((d, i) => {
+      const r = 0.56 + (i % 4) * 0.11;
+      const gCol = i % 3 === 0 ? [0.76, 0.42, 0.92] : (i % 3 === 1 ? [1.0, 0.64, 0.80] : [0.70, 0.88, 1.0]);
+      opaque.addSphere(d[0]*r, cy + d[1]*r, d[2]*r, 0.085, 0.085, 0.085, 7, 5, gCol);
+    });
+
+    // Translucent pearlescent ruffled cytoplasm + 22 organic microvilli ruffles!
+    membrane.addOrganicCell(0, cy, 0, cRad, cRad * 0.96, cRad, 26, 18, bc, 0.08, 4.4, 0.5);
+    const villi = fibSphereDirs(22);
+    for (const d of villi) {
+      const base = [d[0]*cRad*0.92, cy + d[1]*cRad*0.89, d[2]*cRad*0.92];
+      const tip  = [d[0]*(cRad+0.34), cy + d[1]*(cRad+0.32), d[2]*(cRad+0.34)];
+      membrane.addTaperedTendril(base, tip, 0.16, 0.065, 7, [0.95, 0.97, 1.0]);
     }
-  } else if (def.id === "macrophage") {
-    // Kidney-shaped nucleus + big expressive pseudopod lobes extending outward
-    opaque.addSphere(-0.22, cy + 0.05, 0.12, 0.40, 0.36, 0.34, 10, 8, nc);
-    opaque.addSphere( 0.24, cy + 0.02, 0.18, 0.38, 0.34, 0.32, 10, 8, nc);
-    // Chunky waving pseudopod arms (iconic macrophage silhouette!)
-    const pods = [
-      [[-0.85, cy+0.15, 0.0], [-1.42, cy+0.48, -0.18], 0.28],
-      [[ 0.85, cy+0.15, 0.0], [ 1.42, cy+0.48, -0.18], 0.28],
-      [[-0.65, cy+0.45, 0.45], [-1.05, cy+0.92, 0.72], 0.24],
-      [[ 0.65, cy+0.45, 0.45], [ 1.05, cy+0.92, 0.72], 0.24],
-      [[ 0.00, cy+0.68, 0.35], [ 0.00, cy+1.18, 0.60], 0.24]
-    ];
-    for (const [p0, p1, r] of pods) {
-      opaque.addCylinderAB(p0, p1, r, r*0.72, 8, def.bodyColor);
-      opaque.addSphere(p1[0], p1[1], p1[2], r*0.85, r*0.85, r*0.85, 8, 6, def.bodyColor);
-    }
-  } else if (def.id === "bcell") {
-    // Round B-cell nucleus + unmistakable 3D Y-shaped surface Antibodies (IgM/IgD)!
-    opaque.addSphere(0, cy, 0.05, 0.52, 0.52, 0.50, 12, 10, nc);
-    // Crown of Y-shaped antibodies
-    opaque.addYAntibody( 0.00, cy + cRad*0.86,  0.05, 0.68, tc,  0.05,  0.0);
-    opaque.addYAntibody(-0.62, cy + cRad*0.58,  0.15, 0.62, tc,  0.12,  0.55);
-    opaque.addYAntibody( 0.62, cy + cRad*0.58,  0.15, 0.62, tc,  0.12, -0.55);
-    opaque.addYAntibody(-0.76, cy + 0.08,       0.35, 0.55, [1.0, 0.96, 0.75], 0.35, 0.95);
-    opaque.addYAntibody( 0.76, cy + 0.08,       0.35, 0.55, [1.0, 0.96, 0.75], 0.35,-0.95);
-    opaque.addYAntibody( 0.00, cy + cRad*0.55,  0.65, 0.58, [1.0, 0.96, 0.75], -0.65, 0.0);
+    return { opaque: opaque.upload(gl), membrane: membrane.upload(gl), membraneAlpha: 0.44, wobble: 0.055 };
   }
 
-  // 2. Translucent outer cell membrane (lets you see the nucleus & granules inside!)
-  const membrane = new MeshBuilder();
-  membrane.addSphere(0, cy, 0, cRad, cRad * (isHeavy ? 0.92 : 0.98), cRad, 18, 14, def.bodyColor);
+  if (def.id === "tcell") {
+    const cRad = 1.18;
+    // Huge dense smooth deep-sapphire round lymphocyte nucleus (classic high N:C ratio!)
+    opaque.addOrganicCell(0, cy, 0.02, 0.72, 0.70, 0.70, 18, 14, nc, 0.04, 3.2, 4.1);
+    // Glowing cytotoxic perforin/granzyme vesicles nestled in cytoplasm rim
+    const vDirs = fibSphereDirs(12);
+    for (const d of vDirs) {
+      opaque.addSphere(d[0]*0.86, cy + d[1]*0.84, d[2]*0.86, 0.08, 0.08, 0.08, 6, 5, [0.55, 1.0, 0.96]);
+    }
+    // 18 delicate forked TCR receptor complexes radiating around the membrane!
+    const tcrDirs = fibSphereDirs(18);
+    for (const d of tcrDirs) {
+      const origin = [d[0]*cRad*0.94, cy + d[1]*cRad*0.94, d[2]*cRad*0.94];
+      opaque.addYAntibodyDir(origin, d, 0.52, [0.68, 0.98, 1.0]);
+    }
+    // Translucent electric-aquamarine lymphocyte membrane
+    membrane.addOrganicCell(0, cy, 0, cRad, cRad, cRad, 26, 18, bc, 0.055, 5.0, 2.2);
+    return { opaque: opaque.upload(gl), membrane: membrane.upload(gl), membraneAlpha: 0.46, wobble: 0.042 };
+  }
 
-  return {
-    opaque: opaque.upload(gl),
-    membrane: membrane.upload(gl),
-    membraneAlpha: def.id === "neutrophil" ? 0.52 : (def.id === "macrophage" ? 0.68 : 0.62)
-  };
+  if (def.id === "macrophage") {
+    const cRad = 1.38;
+    // Classic kidney/bean-shaped warm mahogany-amber nucleus inside!
+    const beanPts = [
+      [-0.44, cy + 0.16,  0.04, 0.34],
+      [-0.14, cy - 0.12,  0.10, 0.36],
+      [ 0.22, cy - 0.10,  0.08, 0.35],
+      [ 0.46, cy + 0.20, -0.02, 0.33]
+    ];
+    for (const [bx, by, bz, br] of beanPts) {
+      opaque.addOrganicCell(bx, by, bz, br, br*0.92, br*0.88, 12, 9, nc, 0.06, 3.5, bx*3);
+    }
+    // Warm glowing golden phagosome vesicles inside cytoplasm
+    const pDirs = fibSphereDirs(18);
+    for (const d of pDirs) {
+      opaque.addSphere(d[0]*0.84, cy + d[1]*0.78, d[2]*0.84, 0.10, 0.10, 0.10, 7, 5, [1.0, 0.88, 0.42]);
+    }
+    // Large golden-amber amoeboid body + 14 chunky ruffled pseudopod arms radiating outward!
+    membrane.addOrganicCell(0, cy, 0, cRad, cRad * 0.93, cRad, 26, 18, bc, 0.13, 3.6, 5.3);
+    const podDirs = fibSphereDirs(14);
+    podDirs.forEach((d, idx) => {
+      const len = idx % 2 === 0 ? 0.62 : 0.46;
+      const base = [d[0]*cRad*0.82, cy + d[1]*cRad*0.76, d[2]*cRad*0.82];
+      const tip  = [d[0]*(cRad+len), cy + d[1]*(cRad*0.92+len*0.85), d[2]*(cRad+len)];
+      membrane.addTaperedTendril(base, tip, 0.32, 0.15, 8, [1.0, 0.82, 0.34]);
+    });
+    return { opaque: opaque.upload(gl), membrane: membrane.upload(gl), membraneAlpha: 0.56, wobble: 0.082 };
+  }
+
+  // B Cell (Luminous coral-rose lymphocyte studded with 18 branching Y-shaped antibodies!)
+  const cRad = 1.22;
+  opaque.addOrganicCell(0, cy, 0.02, 0.68, 0.66, 0.66, 18, 14, nc, 0.05, 3.6, 7.1);
+  const bVes = fibSphereDirs(12);
+  for (const d of bVes) {
+    opaque.addSphere(d[0]*0.85, cy + d[1]*0.84, d[2]*0.85, 0.085, 0.085, 0.085, 6, 5, [1.0, 0.86, 0.62]);
+  }
+  const abDirs = fibSphereDirs(18);
+  for (const d of abDirs) {
+    const origin = [d[0]*cRad*0.94, cy + d[1]*cRad*0.94, d[2]*cRad*0.94];
+    opaque.addYAntibodyDir(origin, d, 0.62, [1.0, 0.88, 0.68]);
+  }
+  membrane.addOrganicCell(0, cy, 0, cRad, cRad * 0.98, cRad, 26, 18, bc, 0.065, 4.6, 8.4);
+  return { opaque: opaque.upload(gl), membrane: membrane.upload(gl), membraneAlpha: 0.48, wobble: 0.048 };
 }
 
 function buildSharedMeshes(gl) {
-  // Red Blood Cell (true biconcave disc!)
+  // Photorealistic High-Res Biconcave Red Blood Cell (Erythrocyte)
   const rbcB = new MeshBuilder();
-  rbcB.addRBC(1.85, 22, 10, [0.86, 0.04, 0.08]);
+  rbcB.addRBC(1.88, 28, 12, [0.88, 0.04, 0.08]);
 
-  // Stacked Rouleaux (2 RBCs fused for heavy obstacles)
-  const stackB = new MeshBuilder();
-  stackB.addRBC(1.70, 18, 8, [0.92, 0.10, 0.15]);
-
-  // Floating Bio-Item Box (glowing golden-cyan octahedron crystal)
+  // Floating Bio-Item Core Crystal (inside glowing Cytokine Orb!)
   const itemB = new MeshBuilder();
-  const s = 1.05;
+  const s = 0.78;
   const top = [0, s*1.25, 0], bot = [0, -s*1.25, 0];
   const ring = [[s,0,0],[0,0,s],[-s,0,0],[0,0,-s]];
   for (let i = 0; i < 4; i++) {
     const a = ring[i], b = ring[(i+1)%4];
     const n1 = v3Norm(v3Cross(v3Sub(b, top), v3Sub(a, top)));
     const n2 = v3Norm(v3Cross(v3Sub(a, bot), v3Sub(b, bot)));
-    const col = i % 2 === 0 ? [1.0, 0.88, 0.25] : [0.25, 0.95, 1.0];
+    const col = i % 2 === 0 ? [1.0, 0.90, 0.34] : [0.32, 0.98, 1.0];
     itemB.pushTri(top, b, a, n1, n1, n1, col);
     itemB.pushTri(bot, a, b, n2, n2, n2, col);
   }
 
-  // Boost Chevron Pad
+  // Sleek Bioluminescent Plasma Flow Chevrons (pointing -Z along bloodstream)
   const boostB = new MeshBuilder();
   for (let k = -1; k <= 1; k++) {
-    const z0 = k * 2.1;
-    const col = k === 0 ? [0.28, 1.0, 0.96] : [1.0, 0.86, 0.22];
-    // Left arm & right arm of chevron pointing -Z
-    boostB.addBox(-0.85, 0.08, z0, 1.8, 0.12, 0.55, col);
-    boostB.addBox( 0.85, 0.08, z0, 1.8, 0.12, 0.55, col);
-    boostB.addBox( 0.00, 0.10, z0 - 0.45, 0.8, 0.12, 0.75, [1.0, 1.0, 0.92]);
+    const z0 = k * 2.25;
+    const col = k === 0 ? [0.42, 1.0, 0.98] : [0.22, 0.88, 1.0];
+    boostB.addCylinderAB([-1.65, 0.06, z0 + 0.72], [0.0, 0.06, z0 - 0.58], 0.24, 0.24, 6, col);
+    boostB.addCylinderAB([ 1.65, 0.06, z0 + 0.72], [0.0, 0.06, z0 - 0.58], 0.24, 0.24, 6, col);
   }
 
-  // Valve Jump Ramp
+  // Translucent Venous Valve Jump Ramp
   const rampB = new MeshBuilder();
   const rw = 4.2, rl = 6.5, rh = 1.65;
-  const rCol = [1.0, 0.76, 0.28];
-  const rCol2 = [0.22, 0.95, 0.90];
-  // Sloped top surface (from z=+rl to z=-rl rising to rh)
+  const rCol = [0.95, 0.62, 0.44];
+  const rCol2 = [0.42, 0.94, 0.92];
   const p0=[-rw,0,rl], p1=[rw,0,rl], p2=[rw,rh,-rl], p3=[-rw,rh,-rl];
   const rn = v3Norm([0, rl*2, rh]);
   rampB.pushTri(p0, p1, p2, rn, rn, rn, rCol);
   rampB.pushTri(p0, p2, p3, rn, rn, rn, rCol);
-  // Sides & back
-  rampB.addBox(0, rh*0.5, -rl, rw*2, rh, 0.3, rCol2);
-  rampB.addBox(-rw, rh*0.35, 0, 0.3, rh*0.7, rl*2, rCol2);
-  rampB.addBox( rw, rh*0.35, 0, 0.3, rh*0.7, rl*2, rCol2);
+  rampB.addBox(0, rh*0.5, -rl, rw*2, rh, 0.25, rCol2);
+  rampB.addBox(-rw, rh*0.35, 0, 0.25, rh*0.7, rl*2, rCol2);
+  rampB.addBox( rw, rh*0.35, 0, 0.25, rh*0.7, rl*2, rCol2);
 
-  // Start / Finish Gantry Arch (arches overhead from right curb over ceiling to left curb)
+  // Organic Start / Finish Endothelial Valve Arch (arches overhead from right margin over ceiling to left margin)
   const archB = new MeshBuilder();
-  const aSegs = 22;
-  const aRad = 13.3;
+  const aSegs = 24;
+  const aRad = 13.35;
   const aStart = -0.58;
   const aSpan = Math.PI + 1.16;
   for (let i = 0; i < aSegs; i++) {
@@ -1813,13 +1982,13 @@ function buildSharedMeshes(gl) {
     const a1 = aStart + ((i + 1) / aSegs) * aSpan;
     const pA = [Math.cos(a0)*aRad, Math.sin(a0)*aRad, 0];
     const pB = [Math.cos(a1)*aRad, Math.sin(a1)*aRad, 0];
-    const col = i % 2 === 0 ? [1.0, 0.94, 0.85] : [1.0, 0.28, 0.36];
-    archB.addCylinderAB(pA, pB, 0.65, 0.65, 8, col, false);
+    const col = i % 2 === 0 ? [1.0, 0.94, 0.80] : [0.92, 0.48, 0.42];
+    archB.addCylinderAB(pA, pB, 0.48, 0.48, 8, col, false);
   }
 
   // Homing Y-Antibody Projectile
   const abB = new MeshBuilder();
-  abB.addYAntibody(0, -0.4, 0, 2.2, [0.25, 0.98, 1.0], 0, 0);
+  abB.addYAntibody(0, -0.4, 0, 2.2, [0.30, 0.98, 1.0], 0, 0);
   abB.addSphere(0, 0.5, 0, 0.42, 0.42, 0.42, 8, 6, [1.0, 0.92, 0.35]);
 
   // NET Chromatin Web Hazard
@@ -1831,9 +2000,17 @@ function buildSharedMeshes(gl) {
   }
   netB.addSphere(0, 0.28, 0, 0.55, 0.32, 0.55, 8, 6, [0.42, 0.88, 1.0]);
 
-  // Generic Sphere (for particles, platelets, shield aura, flames)
+  // Generic Sphere (for particles, platelets, shadows, cytokine orbs, star aura)
   const sphB = new MeshBuilder();
-  sphB.addSphere(0, 0, 0, 1, 1, 1, 10, 8, [1, 1, 1]);
+  sphB.addSphere(0, 0, 0, 1, 1, 1, 14, 10, [1, 1, 1]);
+
+  // Hydrodynamic Plasma Slipstream Ribbon Cone
+  const slipB = new MeshBuilder();
+  slipB.addSlipstream(4.2, 0.52, 10, [1, 1, 1]);
+
+  // Glowing Plasma Ring Torus (for drift halos & swirling boost shockwave rings!)
+  const ringB = new MeshBuilder();
+  ringB.addTorusRing(1.0, 0.065, 24, 8, [1, 1, 1]);
 
   return {
     rbc: rbcB.upload(gl),
@@ -1843,7 +2020,9 @@ function buildSharedMeshes(gl) {
     arch: archB.upload(gl),
     antibody: abB.upload(gl),
     net: netB.upload(gl),
-    sphere: sphB.upload(gl)
+    sphere: sphB.upload(gl),
+    slipstream: slipB.upload(gl),
+    ring: ringB.upload(gl)
   };
 }
 
@@ -2191,23 +2370,29 @@ function stepSimulation(dt) {
     p.pos[2] += p.vel[2] * dt;
   }
 
-  // Menu orbit mode
+  // Menu showcase lineup mode (all 4 realistic immune cells hovering side by side!)
   if (game.mode === "menu") {
     sfx.updateEngine(0, false, false, 0, false);
-    const focusRacer = game.racers.find(r => r.defIdx === game.selectedIdx) || game.racers[0];
-    if (focusRacer) {
-      const f = track.surfaceFrame(focusRacer.s, focusRacer.lat, 1.8);
-      const ang = game.time * 0.52;
-      const dist = 10.5;
-      const eye = v3Add(f.pos, v3Add(
-        v3Scale(f.right, Math.sin(ang) * dist),
-        v3Add(v3Scale(f.back, Math.cos(ang) * dist), v3Scale(f.up, 3.6 + Math.sin(ang*1.7)*0.5))
-      ));
-      game.camPos = v3Lerp(game.camPos, eye, Math.min(1, dt * 5));
-      game.camTarget = v3Lerp(game.camTarget, f.pos, Math.min(1, dt * 6));
-      game.camUp = v3Norm(v3Lerp(game.camUp, f.up, Math.min(1, dt * 5)));
-      game.camFov = 58;
+    const showLats = [-0.54, -0.18, 0.18, 0.54];
+    const showS = L - 22;
+    for (const r of game.racers) {
+      r.s = showS + (r.defIdx === game.selectedIdx ? -1.4 : 0.4);
+      r.lat = showLats[r.defIdx];
+      r.h = 0.85 + Math.sin(game.time * 2.4 + r.defIdx * 1.4) * 0.22 + (r.defIdx === game.selectedIdx ? 0.35 : 0);
+      r.spinAngle = Math.sin(game.time * 0.9 + r.defIdx) * 0.35 + Math.PI;
+      r.steerVisual = 0;
     }
+    const selLat = showLats[game.selectedIdx] * 0.42;
+    const fCenter = track.surfaceFrame(showS, selLat, 2.3);
+    const sway = Math.sin(game.time * 0.55) * 1.1;
+    const eye = v3Add(fCenter.pos, v3Add(
+      v3Scale(fCenter.forward, 13.5),
+      v3Add(v3Scale(fCenter.right, sway), v3Scale(fCenter.up, 1.35))
+    ));
+    game.camPos = v3Lerp(game.camPos, eye, Math.min(1, dt * 5));
+    game.camTarget = v3Lerp(game.camTarget, fCenter.pos, Math.min(1, dt * 6));
+    game.camUp = v3Norm(v3Lerp(game.camUp, fCenter.up, Math.min(1, dt * 5)));
+    game.camFov = 54;
     return;
   }
 
@@ -2673,13 +2858,20 @@ function updateRacer(r, dt, leaderProg) {
     }
   }
 
-  // Boost thruster flame particles
-  if (r.boostTimer > 0 && Math.random() < 0.75) {
-    const f = track.surfaceFrame(r.s, r.lat, r.h + 0.75);
+  // Hydrodynamic plasma wake bubbles during high speed & boost
+  if ((r.boostTimer > 0 && Math.random() < 0.82) || (r.speed > 54 && Math.random() < 0.28)) {
+    const f = track.surfaceFrame(r.s, r.lat, r.h + 1.25);
     const col = r.starTimer > 0
       ? [0.5 + 0.5*Math.sin(game.time*16), 0.5 + 0.5*Math.sin(game.time*16+2.1), 0.5 + 0.5*Math.sin(game.time*16+4.2)]
-      : [1.0, 0.76, 0.22];
-    spawnParticle(v3Add(f.pos, v3Scale(f.back, 1.8)), v3Add(v3Scale(f.back, 14), [(Math.random()-0.5)*3, Math.random()*2, (Math.random()-0.5)*3]), col, 0.36, 0.24);
+      : (r.boostTimer > 0 ? [0.65, 0.96, 1.0] : r.def.wakeColor);
+    const spread = r.boostTimer > 0 ? 4.2 : 2.2;
+    spawnParticle(
+      v3Add(f.pos, v3Add(v3Scale(f.back, 1.5), v3Scale(f.right, (Math.random()-0.5)*1.5))),
+      v3Add(v3Scale(f.back, 12 + Math.random()*8), [(Math.random()-0.5)*spread, (Math.random()-0.3)*2.5, (Math.random()-0.5)*spread]),
+      col,
+      r.boostTimer > 0 ? 0.28 : 0.18,
+      0.34
+    );
   }
 }
 
@@ -2920,7 +3112,10 @@ const oLoc = {
   uSpecPower: gl.getUniformLocation(objProg, "uSpecPower"),
   uRimStrength: gl.getUniformLocation(objProg, "uRimStrength"),
   uFogColor: gl.getUniformLocation(objProg, "uFogColor"),
-  uTime: gl.getUniformLocation(objProg, "uTime")
+  uTime: gl.getUniformLocation(objProg, "uTime"),
+  uWobble: gl.getUniformLocation(objProg, "uWobble"),
+  uWobbleSeed: gl.getUniformLocation(objProg, "uWobbleSeed"),
+  uGlass: gl.getUniformLocation(objProg, "uGlass")
 };
 
 const tunnelMesh = buildTunnelMesh(gl, game.track);
@@ -2937,7 +3132,7 @@ function resizeCanvas() {
   }
 }
 
-function drawMesh(mesh, modelMat, tint=[1,1,1], emissive=[0,0,0], alpha=1.0, spec=32.0, rim=0.45) {
+function drawMesh(mesh, modelMat, tint=[1,1,1], emissive=[0,0,0], alpha=1.0, spec=36.0, rim=0.45, wobble=0.0, wobbleSeed=0.0, glass=0.0) {
   gl.uniformMatrix4fv(oLoc.uModel, false, modelMat);
   gl.uniformMatrix3fv(oLoc.uNormMat, false, mat3NormalFromMat4(modelMat));
   gl.uniform3fv(oLoc.uTint, tint);
@@ -2945,6 +3140,9 @@ function drawMesh(mesh, modelMat, tint=[1,1,1], emissive=[0,0,0], alpha=1.0, spe
   gl.uniform1f(oLoc.uAlpha, alpha);
   gl.uniform1f(oLoc.uSpecPower, spec);
   gl.uniform1f(oLoc.uRimStrength, rim);
+  gl.uniform1f(oLoc.uWobble, wobble);
+  gl.uniform1f(oLoc.uWobbleSeed, wobbleSeed);
+  gl.uniform1f(oLoc.uGlass, glass);
   gl.bindVertexArray(mesh.vao);
   gl.drawArrays(gl.TRIANGLES, 0, mesh.count);
 }
@@ -2957,9 +3155,9 @@ function renderScene() {
   const refRacer = game.racers.find(r => r.isPlayer) || game.racers[0];
   const zm = refRacer ? game.track.sampleAt(refRacer.s).zoneMix : [1, 0, 0];
   const fogColor = [
-    0.42 * zm[0] + 0.50 * zm[1] + 0.08 * zm[2],
-    0.07 * zm[0] + 0.17 * zm[1] + 0.24 * zm[2],
-    0.12 * zm[0] + 0.11 * zm[1] + 0.36 * zm[2]
+    0.44 * zm[0] + 0.52 * zm[1] + 0.09 * zm[2],
+    0.09 * zm[0] + 0.20 * zm[1] + 0.28 * zm[2],
+    0.11 * zm[0] + 0.12 * zm[1] + 0.38 * zm[2]
   ];
 
   gl.clearColor(fogColor[0], fogColor[1], fogColor[2], 1.0);
@@ -2970,7 +3168,7 @@ function renderScene() {
   const proj = mat4Perspective((game.camFov * Math.PI) / 180, aspect, 0.3, 360.0);
   const view = mat4LookAt(game.camPos, game.camTarget, game.camUp);
 
-  // 1. Draw Pulsing Vascular Tunnel
+  // 1. Draw Pulsing Wet Cobblestone Vascular Tunnel
   gl.disable(gl.CULL_FACE);
   gl.disable(gl.BLEND);
   gl.useProgram(tunnelProg);
@@ -2999,34 +3197,25 @@ function renderScene() {
     return (dx*dx + dy*dy + dz*dz) < maxD*maxD;
   };
 
-  // Start/Finish Gantry Arch + Vascular Milestone Rings
+  // Start/Finish Endothelial Valve Arch + Milestone Rings
   const archPositions = [0, L*0.25, L*0.50, L*0.75];
   archPositions.forEach((as, idx) => {
     const sp = track.sampleAt(as);
     if (!isNear(sp.pos, 230)) return;
     const m = mat4FromBasis(sp.pos, sp.R, sp.U, v3Scale(sp.T, -1), sp.radius/13.8, sp.radius/13.8, 1);
-    const em = idx === 0 ? [0.28, 0.22, 0.08] : [0.08, 0.14, 0.18];
-    drawMesh(sharedMeshes.arch, m, idx === 0 ? [1,1,1] : [0.9, 0.95, 1.0], em, 1.0, 24, 0.3);
+    const em = idx === 0 ? [0.24, 0.20, 0.10] : [0.06, 0.14, 0.18];
+    drawMesh(sharedMeshes.arch, m, idx === 0 ? [1.0, 0.96, 0.88] : [0.85, 0.94, 1.0], em, 1.0, 34, 0.45);
   });
-
-  // Boost Chevron Pads
-  const pulseB = 0.22 + 0.18 * Math.sin(game.time * 8.0);
-  for (const bp of track.boostPads) {
-    const f = track.surfaceFrame(bp.s, bp.lat, 0.06);
-    if (!isNear(f.pos, 190)) continue;
-    const m = mat4FromBasis(f.pos, f.right, f.up, f.back, 1.15, 1, 1.3);
-    drawMesh(sharedMeshes.boostPad, m, [1, 1, 1], [pulseB, pulseB*1.2, pulseB*0.8], 1.0, 48, 0.5);
-  }
 
   // Valve Jump Ramps
   for (const rm of track.ramps) {
     const f = track.surfaceFrame(rm.s, rm.lat, 0.02);
     if (!isNear(f.pos, 200)) continue;
     const m = mat4FromBasis(f.pos, f.right, f.up, f.back, 1, 1, 1);
-    drawMesh(sharedMeshes.ramp, m, [1, 1, 1], [0.15, 0.10, 0.04], 1.0, 32, 0.4);
+    drawMesh(sharedMeshes.ramp, m, [1, 1, 1], [0.16, 0.12, 0.05], 1.0, 40, 0.5);
   }
 
-  // Red Blood Cells (Biconcave Erythrocytes!)
+  // Red Blood Cells (Photorealistic Glossy Biconcave Erythrocytes!)
   gl.enable(gl.CULL_FACE);
   for (const rbc of game.rbcs) {
     const f = track.surfaceFrame(rbc.s, rbc.lat, rbc.h + rbc.knockH);
@@ -3035,10 +3224,10 @@ function renderScene() {
     m = mat4Mul(m, mat4RotateY(rbc.rotY));
     m = mat4Mul(m, mat4RotateX(rbc.rotX));
     m = mat4Mul(m, mat4RotateZ(rbc.rotZ));
-    drawMesh(sharedMeshes.rbc, m, [1.0, 1.0, 1.0], [0.16, 0.01, 0.02], 1.0, 44.0, 0.38);
+    drawMesh(sharedMeshes.rbc, m, [1.0, 1.0, 1.0], [0.13, 0.01, 0.015], 1.0, 68.0, 0.42);
   }
 
-  // Ambient Platelets (delicate plasma motes, culled near camera lens)
+  // Ambient Plasma Motes / Platelets (delicate shimmering particles, culled near camera lens)
   for (const pl of game.platelets) {
     const sp = track.sampleAt(pl.s);
     const cp = Math.cos(pl.phi), sphi = Math.sin(pl.phi);
@@ -3047,44 +3236,48 @@ function renderScene() {
     const dx = p[0]-camP[0], dy = p[1]-camP[1], dz = p[2]-camP[2];
     const d2 = dx*dx + dy*dy + dz*dz;
     if (d2 < 121 || d2 > 130*130) continue;
-    const m = mat4FromBasis(p, sp.R, sp.U, v3Scale(sp.T, -1), pl.size, pl.size * 0.55, pl.size * 1.25);
-    drawMesh(sharedMeshes.sphere, m, pl.tint, [0.16, 0.11, 0.08], 1.0, 18, 0.4);
+    const m = mat4FromBasis(p, sp.R, sp.U, v3Scale(sp.T, -1), pl.size, pl.size * 0.65, pl.size * 1.15);
+    drawMesh(sharedMeshes.sphere, m, pl.tint, [0.24, 0.18, 0.12], 1.0, 24, 0.5);
   }
 
   // Homing Y-Antibody Projectiles
   for (const pr of game.projectiles) {
-    const f = track.surfaceFrame(pr.s, pr.lat, 1.35);
+    const f = track.surfaceFrame(pr.s, pr.lat, 1.45);
     if (!isNear(f.pos, 190)) continue;
     let m = mat4FromBasis(f.pos, f.right, f.up, f.back, 1, 1, 1);
     m = mat4Mul(m, mat4RotateY(pr.rot));
-    drawMesh(sharedMeshes.antibody, m, [1, 1, 1], [0.25, 0.55, 0.65], 1.0, 64, 0.8);
+    drawMesh(sharedMeshes.antibody, m, [1, 1, 1], [0.28, 0.60, 0.72], 1.0, 72, 0.85);
   }
 
-  // NET Web Hazards
+  // NET Chromatin Web Hazards
   for (const hz of game.hazards) {
     const f = track.surfaceFrame(hz.s, hz.lat, 0.08);
     if (!isNear(f.pos, 170)) continue;
     const m = mat4FromBasis(f.pos, f.right, f.up, f.back, 1, 1, 1);
-    drawMesh(sharedMeshes.net, m, [1, 1, 1], [0.16, 0.36, 0.42], 1.0, 32, 0.7);
+    drawMesh(sharedMeshes.net, m, [1, 1, 1], [0.18, 0.42, 0.52], 1.0, 36, 0.75);
   }
 
-  // Immune Cell Racers — Opaque Inner Anatomy & Kart Chassis
+  // Immune Cell Racers — Opaque Internal Anatomy (Nuclei, Granules, Surface Receptors/Antibodies)
   const racerMatrices = [];
   for (const r of game.racers) {
     const f = track.surfaceFrame(r.s, r.lat, r.h);
     r.worldPos = f.pos;
-    // Slight invulnerability blink after hit
-    const blinkHide = r.invulnTimer > 0 && Math.floor(game.time * 18) % 2 === 0;
-    const bob = Math.sin(game.time * 10 + r.defIdx * 1.7) * 0.06;
-    const yaw = -r.steerVisual + r.spinAngle;
-    const roll = -r.steerVisual * 0.45;
-    let m = mat4FromBasis(v3Add(f.pos, v3Scale(f.up, bob)), f.right, f.up, f.back, 1, 1, 1);
+    const hitPulse = r.invulnTimer > 0 ? (0.5 + 0.5 * Math.sin(game.time * 28)) : 0;
+    const bob = Math.sin(game.time * 4.8 + r.defIdx * 1.7) * 0.11;
+    const yaw = -r.steerVisual * 1.15 + r.spinAngle;
+    const roll = -r.steerVisual * 0.72;
+    const pitch = clamp(-r.speed * 0.0022 - (r.boostTimer > 0 ? 0.14 : 0), -0.30, 0.10);
+    // Subtle hydrodynamic stretch along velocity when boosting!
+    const stretchZ = 1.0 + (r.boostTimer > 0 ? 0.14 : clamp(r.speed / 550, 0, 0.07));
+    const squashXY = 1.0 / Math.sqrt(stretchZ);
+    let m = mat4FromBasis(v3Add(f.pos, v3Scale(f.up, bob)), f.right, f.up, f.back, squashXY, squashXY, stretchZ);
     m = mat4Mul(m, mat4RotateY(yaw));
     m = mat4Mul(m, mat4RotateZ(roll));
-    racerMatrices.push({ r, m, blinkHide });
+    m = mat4Mul(m, mat4RotateX(pitch));
+    racerMatrices.push({ r, f, m, hitPulse });
 
-    if (blinkHide) continue;
-    let em = [0.05, 0.05, 0.06];
+    const rm = racerMeshes[r.defIdx];
+    let em = [0.09 + hitPulse * 0.28, 0.07 + hitPulse * 0.06, 0.10 + hitPulse * 0.08];
     let tint = [1, 1, 1];
     if (r.starTimer > 0) {
       const h1 = 0.5 + 0.5 * Math.sin(game.time * 14);
@@ -3093,62 +3286,123 @@ function renderScene() {
       em = [h1 * 0.55, h2 * 0.55, h3 * 0.55];
       tint = [1.0, 0.96, 0.8];
     } else if (r.boostTimer > 0) {
-      em = [0.18, 0.14, 0.04];
+      em = [0.22, 0.18, 0.08];
     }
-    drawMesh(racerMeshes[r.defIdx].opaque, m, tint, em, 1.0, 46.0, 0.55);
+    drawMesh(rm.opaque, m, tint, em, 1.0, 54.0, 0.55, rm.wobble * 0.25, r.defIdx * 1.9, 0.0);
   }
 
-  // 3. Translucent Pass (Contact Shadows, Outer Cell Membranes, Floating Item Cubes, Particles, Star Auras)
+  // 3. Translucent Pass (Shadows, Glow Chevrons, Slipstreams, Cell Membranes, Boost Rings, Items, Particles)
   gl.enable(gl.BLEND);
   gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
   gl.depthMask(false);
   gl.disable(gl.CULL_FACE);
 
-  // Soft Ground Contact Shadows under Karts & RBCs (huge Mario Kart depth readability!)
+  // Soft Ground Contact Shadows under Immune Cells & RBCs
   for (const r of game.racers) {
-    const sf = track.surfaceFrame(r.s, r.lat, 0.07);
-    const sc = clamp(1.0 - r.h * 0.08, 0.45, 1.0);
-    const sm = mat4FromBasis(sf.pos, sf.right, sf.up, sf.back, 1.75 * sc, 0.04, 2.35 * sc);
-    drawMesh(sharedMeshes.sphere, sm, [0.08, 0.02, 0.04], [0, 0, 0], 0.36 * sc, 8, 0.0);
+    const sf = track.surfaceFrame(r.s, r.lat, 0.06);
+    const sc = clamp(1.0 - r.h * 0.08, 0.45, 1.0) * (r.def.id === "macrophage" ? 1.2 : 1.0);
+    const sm = mat4FromBasis(sf.pos, sf.right, sf.up, sf.back, 1.55 * sc, 0.04, 1.75 * sc);
+    drawMesh(sharedMeshes.sphere, sm, [0.06, 0.01, 0.03], [0, 0, 0], 0.34 * sc, 8, 0.0);
   }
   for (const rbc of game.rbcs) {
-    const sf = track.surfaceFrame(rbc.s, rbc.lat, 0.06);
+    const sf = track.surfaceFrame(rbc.s, rbc.lat, 0.05);
     if (!isNear(sf.pos, 150)) continue;
     const sc = clamp(1.0 - (rbc.h + rbc.knockH) * 0.07, 0.35, 1.0) * rbc.scale;
-    const sm = mat4FromBasis(sf.pos, sf.right, sf.up, sf.back, 1.75 * sc, 0.04, 1.75 * sc);
-    drawMesh(sharedMeshes.sphere, sm, [0.12, 0.01, 0.03], [0, 0, 0], 0.34 * sc, 8, 0.0);
+    const sm = mat4FromBasis(sf.pos, sf.right, sf.up, sf.back, 1.70 * sc, 0.04, 1.70 * sc);
+    drawMesh(sharedMeshes.sphere, sm, [0.10, 0.01, 0.02], [0, 0, 0], 0.32 * sc, 8, 0.0);
   }
 
-  // Floating Bio-Item Capsules
+  // Glowing Bioluminescent Boost Flow Chevrons on Vessel Floor
+  const pulseB = 0.42 + 0.26 * Math.sin(game.time * 7.5);
+  for (const bp of track.boostPads) {
+    const f = track.surfaceFrame(bp.s, bp.lat, 0.09);
+    if (!isNear(f.pos, 195)) continue;
+    const m = mat4FromBasis(f.pos, f.right, f.up, f.back, 1.25, 1, 1.35);
+    drawMesh(sharedMeshes.boostPad, m, [0.75, 1.0, 1.0], [pulseB * 0.55, pulseB * 1.15, pulseB * 1.10], 0.82, 48, 0.7);
+  }
+
+  // Floating Bioluminescent Cytokine Item Orbs
   for (const box of track.itemBoxes) {
     if (box.respawn > 0) continue;
-    const hover = 1.65 + Math.sin(game.time * 3.8 + box.s) * 0.32;
+    const hover = 1.60 + Math.sin(game.time * 3.6 + box.s) * 0.30;
     const f = track.surfaceFrame(box.s, box.lat, hover);
     if (!isNear(f.pos, 185)) continue;
     let m = mat4FromBasis(f.pos, f.right, f.up, f.back, 1, 1, 1);
-    m = mat4Mul(m, mat4RotateY(game.time * 2.4 + box.s * 0.1));
-    m = mat4Mul(m, mat4RotateX(Math.sin(game.time * 1.8) * 0.35));
-    drawMesh(sharedMeshes.itemBox, m, [1, 1, 1], [0.32, 0.34, 0.16], 0.82, 64.0, 0.9);
+    m = mat4Mul(m, mat4RotateY(game.time * 2.5 + box.s * 0.1));
+    m = mat4Mul(m, mat4RotateX(Math.sin(game.time * 1.9) * 0.4));
+    drawMesh(sharedMeshes.itemBox, m, [1, 1, 1], [0.40, 0.48, 0.24], 0.90, 64.0, 0.9);
+    const orbM = mat4Mul(mat4FromBasis(f.pos, f.right, f.up, f.back, 1.38, 1.38, 1.38), mat4RotateY(-game.time));
+    drawMesh(sharedMeshes.sphere, orbM, [0.65, 0.98, 1.0], [0.22, 0.48, 0.55], 0.34, 80.0, 1.2, 0.04, box.s, 1.0);
   }
 
-  // Translucent Outer Cell Membranes (reveals Neutrophil's 3-lobed nucleus & internal granules!)
-  for (const { r, m, blinkHide } of racerMatrices) {
-    if (blinkHide) continue;
+  // Hydrodynamic Plasma Slipstreams, Swirling Boost Rings & Undulating Translucent Cell Membranes!
+  for (const { r, m, hitPulse } of racerMatrices) {
     const rm = racerMeshes[r.defIdx];
-    const em = r.starTimer > 0 ? [0.42, 0.36, 0.12] : [0.06, 0.08, 0.10];
-    drawMesh(rm.membrane, m, [1, 1, 1], em, rm.membraneAlpha, 72.0, 0.95);
+    const wc = r.def.wakeColor;
+
+    // Silky luminous plasma slipstream wakes trailing behind moving immune cells
+    const speedRatio = clamp((r.speed - 18) / 58, 0, 1.45);
+    if (speedRatio > 0.04 && game.mode !== "menu") {
+      const wLen = (0.65 + speedRatio * 1.15) * (r.boostTimer > 0 ? 1.55 : 1.0);
+      const wAlpha = clamp(0.10 + speedRatio * 0.18 + (r.boostTimer > 0 ? 0.20 : 0), 0, 0.48);
+      const wakeEm = [wc[0] * 0.75, wc[1] * 0.75, wc[2] * 0.75];
+      for (const side of [-0.66, 0.66]) {
+        let wm = mat4Mul(m, mat4Translate(side, 1.18, 0.75));
+        wm = mat4Mul(wm, mat4Scale(0.42 + (r.boostTimer > 0 ? 0.20 : 0), 0.26, wLen));
+        drawMesh(sharedMeshes.slipstream, wm, wc, wakeEm, wAlpha, 24, 0.5, 0, 0, 1.0);
+      }
+      if (r.boostTimer > 0 || speedRatio > 0.65) {
+        let cm = mat4Mul(m, mat4Translate(0, 1.35, 0.92));
+        cm = mat4Mul(cm, mat4Scale(0.58, 0.42, wLen * 1.1));
+        drawMesh(sharedMeshes.slipstream, cm, [1.0, 0.92, 0.58], [0.60, 0.48, 0.20], wAlpha * 0.55, 24, 0.4, 0, 0, 1.0);
+      }
+    }
+
+    // Translucent Undulating Outer Cell Membrane (Fresnel glass-cytoplasm reveals internal nucleus sharply!)
+    const em = r.starTimer > 0
+      ? [0.46, 0.40, 0.14]
+      : (r.boostTimer > 0 ? [wc[0]*0.32, wc[1]*0.32, wc[2]*0.32] : [wc[0]*0.12 + hitPulse*0.32, wc[1]*0.12, wc[2]*0.12]);
+    drawMesh(rm.membrane, m, [1, 1, 1], em, rm.membraneAlpha * (1.0 - hitPulse * 0.25), 84.0, 1.15, rm.wobble, r.defIdx * 2.3, 1.0);
+
+    // Drift Charge Bio-Electric Halo Ring
+    if (r.drifting && r.driftLevel > 0) {
+      const dCol = r.driftLevel === 3 ? [1.0, 0.38, 0.88]
+                 : r.driftLevel === 2 ? [1.0, 0.70, 0.16]
+                 : [0.25, 0.96, 1.0];
+      let dm = mat4Mul(m, mat4Translate(0, 1.45, 0));
+      dm = mat4Mul(dm, mat4RotateY(game.time * 6.0));
+      dm = mat4Mul(dm, mat4RotateX(Math.PI * 0.42));
+      const dSc = 1.42 + Math.sin(game.time * 18) * 0.08;
+      dm = mat4Mul(dm, mat4Scale(dSc, dSc, dSc));
+      drawMesh(sharedMeshes.ring, dm, dCol, dCol, 0.58, 32, 0.8);
+    }
+
+    // Concentric Swirling Plasma Shockwave Rings during Boost / ATP Surge / Star!
+    if (r.boostTimer > 0) {
+      for (let ri = 0; ri < 2; ri++) {
+        const phase = (game.time * 3.8 + ri * 0.5) % 1.0;
+        const rScale = 1.15 + phase * 1.05;
+        const rZ = 0.25 + phase * 2.8;
+        const rCol = ri === 0 ? [0.42, 0.98, 1.0] : [1.0, 0.86, 0.34];
+        let bm = mat4Mul(m, mat4Translate(0, 1.45, rZ));
+        bm = mat4Mul(bm, mat4RotateZ(game.time * 5.0 * (ri === 0 ? 1 : -1)));
+        bm = mat4Mul(bm, mat4Scale(rScale, rScale, rScale));
+        drawMesh(sharedMeshes.ring, bm, rCol, rCol, (1.0 - phase) * 0.68, 32, 0.9);
+      }
+    }
+
     if (r.starTimer > 0) {
-      const auraM = mat4Mul(mat4Mul(m, mat4Translate(0, 1.35, 0)), mat4Scale(2.15, 1.85, 2.55));
-      drawMesh(sharedMeshes.sphere, auraM, [1.0, 0.92, 0.38], [0.55, 0.45, 0.12], 0.24, 32, 1.1);
+      const auraM = mat4Mul(mat4Mul(m, mat4Translate(0, 1.45, 0)), mat4Scale(2.15, 2.05, 2.25));
+      drawMesh(sharedMeshes.sphere, auraM, [1.0, 0.92, 0.38], [0.55, 0.45, 0.14], 0.28, 48, 1.3, 0.06, r.defIdx, 1.0);
     }
   }
 
-  // Particles (Drift sparks, boost flames, RBC impact bursts)
+  // Particles (Hydrodynamic bubbles, drift sparks, RBC impact bursts)
   for (const p of game.particles) {
     const ratio = p.life / p.maxLife;
     const sz = p.size * (0.4 + 0.8 * ratio);
     const m = mat4Mul(mat4Translate(p.pos[0], p.pos[1], p.pos[2]), mat4Scale(sz, sz, sz));
-    drawMesh(sharedMeshes.sphere, m, p.col, p.col, ratio * 0.85, 16, 0.2);
+    drawMesh(sharedMeshes.sphere, m, p.col, p.col, ratio * 0.85, 24, 0.4);
   }
 
   gl.depthMask(true);
@@ -3260,20 +3514,21 @@ function returnToMenu() {
 }
 
 function handleKey(e, down) {
-  const k = e.code;
-  if (down && !e.repeat && (k === "Escape" || k === "KeyP")) {
+  const k = e.code || "";
+  const key = e.key || "";
+  if (down && !e.repeat && (k === "Escape" || key === "Escape" || k === "KeyP" || key === "p" || key === "P")) {
     if (game.mode === "racing" || game.mode === "countdown") {
       e.preventDefault();
       setPaused(!game.paused);
       return;
     }
   }
-  if (down && k === "KeyM") {
+  if (down && (k === "KeyM" || key === "m" || key === "M")) {
     sfx.muted = !sfx.muted;
     document.getElementById("btn-mute").textContent = sfx.muted ? "🔇" : "🔊";
     return;
   }
-  if (down && k === "KeyR" && (game.mode === "racing" || game.mode === "finished" || game.paused)) {
+  if (down && (k === "KeyR" || key === "r" || key === "R") && (game.mode === "racing" || game.mode === "finished" || game.paused)) {
     startRace();
     return;
   }
@@ -3296,8 +3551,8 @@ function handleKey(e, down) {
     showAlert(game.closeCam ? "CLOSE POV" : "CLASSIC POV", 0.9);
   }
 }
-window.addEventListener("keydown", e => handleKey(e, true));
-window.addEventListener("keyup", e => handleKey(e, false));
+window.addEventListener("keydown", e => handleKey(e, true), true);
+window.addEventListener("keyup", e => handleKey(e, false), true);
 document.addEventListener("visibilitychange", () => {
   if (document.hidden && (game.mode === "racing" || game.mode === "countdown") && !game.paused) {
     setPaused(true);

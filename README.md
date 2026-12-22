@@ -1,6 +1,6 @@
 # Cell Racer
 
-A 3D Mario Kart-style immune cell racing game built with zero-dependency WebGL2 and Web Audio. Pick your immune cell racer, drift through pulsing arteries, capillaries, and veins, collect biological power-ups, and weave past tumbling red blood cells!
+A 3D Mario Kart-style immune cell racing game built with zero-dependency WebGL2 and Web Audio. Glide directly through pulsing wet cobblestone arteries, capillaries, and veins as biologically realistic immune cells—no karts or wheels—collecting cytokine power-ups and weaving past tumbling red blood cells!
 
 **[Play Cell Racer Live →](https://jsaucerman.github.io/Cell-Racer/)**
 
@@ -8,10 +8,10 @@ A 3D Mario Kart-style immune cell racing game built with zero-dependency WebGL2 
 
 | Racer | Specialty | Anatomy & Style |
 | --- | --- | --- |
-| **Neutrophil** | Balanced All-Rounder | Translucent membrane revealing a 3-lobed nucleus and enzyme granules |
-| **T Cell** | High Speed & Sharp Drift | Studded with golden TCR receptor forks |
-| **Macrophage** | Heavy Tank | Waving pseudopod arms; shrugs off red blood cell bumps with reduced stun |
-| **B Cell** | Rapid Accel & Mini-Turbo | Crowned with Y-shaped surface antibodies |
+| **Neutrophil** | Balanced All-Rounder | Ruffled microvilli & glassy cytoplasm revealing a 3-lobed purple nucleus and enzyme granules |
+| **T Cell** | High Speed & Sharp Drift | Translucent turquoise lymphocyte with dense round nucleus and forked TCR surface receptors |
+| **Macrophage** | Heavy Tank | Undulating golden amoeboid pseudopods & kidney-shaped nucleus; shrugs off red blood cell bumps |
+| **B Cell** | Rapid Accel & Mini-Turbo | Luminous coral-rose lymphocyte studded with branching Y-shaped surface antibodies |
 
 ## Controls
 
