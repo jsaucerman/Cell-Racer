@@ -3527,7 +3527,7 @@ function updateRacer(r, dt, leaderProg) {
     const keySteer = (keys.right ? 1 : 0) - (keys.left ? 1 : 0);
     if (keySteer !== 0) steer = keySteer;
     else if (keys.touchSteerActive) steer = clamp(keys.touchSteer * 1.14, -1.14, 1.14);
-    else if (tilt.enabled) steer = clamp(keys.tiltSteer * 1.10, -1.10, 1.10);
+    else if (tilt.enabled) steer = clamp(keys.tiltSteer * 1.30, -1.30, 1.30);
     else steer = 0;
     wantDrift = keys.drift || keys.driftQueued;
     wantItem = keys.itemQueued || (keys.item && !prevItemKey);
@@ -5085,14 +5085,14 @@ function onDeviceOrientation(e) {
     tilt.calibrated = true;
   }
   const delta = raw - tilt.zero;
-  const deadzone = 2.0;
-  const maxDeg = 16.0;
+  const deadzone = 1.0;
+  const maxDeg = 9.5;
   let target = 0;
   if (Math.abs(delta) > deadzone) {
     const mag = clamp((Math.abs(delta) - deadzone) / (maxDeg - deadzone), 0, 1);
-    target = Math.sign(delta) * Math.pow(mag, 0.85);
+    target = Math.sign(delta) * Math.pow(mag, 0.70);
   }
-  keys.tiltSteer = lerp(keys.tiltSteer, target, 0.42);
+  keys.tiltSteer = lerp(keys.tiltSteer, target, 0.62);
   if (!keys.touchSteerActive) updateSteerKnobVisual(keys.tiltSteer);
 }
 
