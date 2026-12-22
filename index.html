@@ -591,6 +591,7 @@
     pointer-events: auto;
   }
   .touch-mini-pill {
+    position: relative;
     height: 30px; padding: 0 11px; border-radius: 999px;
     background: rgba(20, 8, 12, 0.76);
     border: 1.5px solid rgba(255, 232, 224, 0.36);
@@ -598,6 +599,9 @@
     display: inline-flex; align-items: center; justify-content: center; gap: 4px;
     touch-action: manipulation; cursor: pointer;
     backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
+  }
+  .touch-mini-pill::before {
+    content: ""; position: absolute; inset: -8px; border-radius: 999px;
   }
   .touch-mini-pill.on {
     background: rgba(20, 118, 132, 0.88);
@@ -620,6 +624,9 @@
     pointer-events: auto;
     touch-action: none;
     transition: border-color 0.15s ease, opacity 0.15s ease;
+  }
+  #steer-pad::before {
+    content: ""; position: absolute; inset: -16px -14px; border-radius: 999px;
   }
   #steer-pad.active {
     border-color: rgba(255, 214, 96, 0.9);
@@ -669,7 +676,10 @@
     color: #fff; font-size: 13px; font-weight: 900; letter-spacing: 0.04em;
     display: flex; flex-direction: column; align-items: center; justify-content: center;
     touch-action: none;
-    transition: transform 0.08s ease, background 0.1s ease, border-color 0.12s ease;
+    transition: transform 0.06s ease, background 0.08s ease, border-color 0.1s ease;
+  }
+  .touch-btn::before {
+    content: ""; position: absolute; inset: -14px; border-radius: 50%;
   }
   .touch-btn.drift-t { width: 74px; height: 74px; border-color: rgba(105, 232, 255, 0.72); }
   .touch-btn.active {
@@ -992,6 +1002,7 @@
         <button class="btn-primary" id="btn-resume">RESUME RACE</button>
         <button class="btn-secondary" id="btn-pause-restart">Restart Race (R)</button>
         <button class="btn-secondary" id="btn-pause-autogas">Auto-Gas: OFF</button>
+        <button class="btn-secondary" id="btn-pause-music">Music: ON</button>
         <button class="btn-secondary" id="btn-pause-tilt" style="display:none;">Tilt Steer: OFF</button>
         <button class="btn-secondary" id="btn-pause-menu">Change Cell</button>
       </div>
@@ -1237,26 +1248,60 @@ function mat3NormalFromMat4(m) {
 }
 
 /* ============================================================================
- * 3. WEB AUDIO SYNTHESIZER (Nintendo-style Arcade SFX)
+ * 3. WEB AUDIO SYNTHESIZER (Arcade SFX + Organic Electronic Soundtrack)
  * ============================================================================ */
+function midiToHz(m) {
+  return 440 * Math.pow(2, (m - 69) / 12);
+}
+
 class SoundFX {
   constructor() {
     this.ctx = null;
     this.muted = false;
+    this.musicEnabled = true;
     this.engineOsc = null;
     this.engineGain = null;
     this.driftOsc = null;
     this.driftGain = null;
+
+    // Organic electronic soundtrack state
+    this.musicMaster = null;
+    this.musicFilter = null;
+    this.delaySend = null;
+    this.delayWet = null;
+    this.noiseBuf = null;
+    this.musicTimer = null;
+    this.nextStepTime = 0;
+    this.stepIdx = 0;
+    this.musicState = {
+      mode: "menu",
+      paused: false,
+      stage: 0,
+      finalLap: false,
+      boosting: false
+    };
   }
   init() {
     if (this.ctx) {
       if (this.ctx.state === "suspended") this.ctx.resume();
+      this.startMusicLoop();
       return;
     }
     const AC = window.AudioContext || window.webkitAudioContext;
     if (!AC) return;
     this.ctx = new AC();
-    // Continuous bio-kart engine hum
+
+    // Soft master dynamics compressor so soundtrack + SFX glue cleanly without clipping
+    const comp = this.ctx.createDynamicsCompressor();
+    comp.threshold.value = -14;
+    comp.knee.value = 18;
+    comp.ratio.value = 3.2;
+    comp.attack.value = 0.008;
+    comp.release.value = 0.18;
+    comp.connect(this.ctx.destination);
+    this.masterOut = comp;
+
+    // Continuous bio-cell engine hum (kept subtly blended beneath the soundtrack)
     const osc = this.ctx.createOscillator();
     const filter = this.ctx.createBiquadFilter();
     const gain = this.ctx.createGain();
@@ -1265,7 +1310,7 @@ class SoundFX {
     filter.type = "lowpass";
     filter.frequency.value = 240;
     gain.gain.value = 0.0;
-    osc.connect(filter); filter.connect(gain); gain.connect(this.ctx.destination);
+    osc.connect(filter); filter.connect(gain); gain.connect(this.masterOut);
     osc.start();
     this.engineOsc = osc;
     this.engineFilter = filter;
@@ -1277,11 +1322,390 @@ class SoundFX {
     dosc.type = "triangle";
     dosc.frequency.value = 220;
     dgain.gain.value = 0.0;
-    dosc.connect(dgain); dgain.connect(this.ctx.destination);
+    dosc.connect(dgain); dgain.connect(this.masterOut);
     dosc.start();
     this.driftOsc = dosc;
     this.driftGain = dgain;
+
+    // ---- Organic Electronic Soundtrack Bus ----
+    this.musicFilter = this.ctx.createBiquadFilter();
+    this.musicFilter.type = "lowpass";
+    this.musicFilter.frequency.value = 3600;
+    this.musicFilter.Q.value = 0.7;
+
+    this.musicMaster = this.ctx.createGain();
+    this.musicMaster.gain.value = 0.0001;
+    this.musicFilter.connect(this.musicMaster);
+    this.musicMaster.connect(this.masterOut);
+
+    // Dotted-8th warm dub feedback delay send (gives kalimbas & wood perc organic depth)
+    this.delaySend = this.ctx.createGain();
+    this.delaySend.gain.value = 1.0;
+    const delayNode = this.ctx.createDelay(1.0);
+    delayNode.delayTime.value = 0.368; // dotted 8th at ~122 BPM
+    const delayLP = this.ctx.createBiquadFilter();
+    delayLP.type = "lowpass";
+    delayLP.frequency.value = 1850;
+    const delayFb = this.ctx.createGain();
+    delayFb.gain.value = 0.36;
+    this.delayWet = this.ctx.createGain();
+    this.delayWet.gain.value = 0.30;
+
+    this.delaySend.connect(delayNode);
+    delayNode.connect(delayLP);
+    delayLP.connect(delayFb);
+    delayFb.connect(delayNode);
+    delayLP.connect(this.delayWet);
+    this.delayWet.connect(this.musicFilter);
+
+    // Pre-generate 2s warm pink-ish noise buffer for organic brushed shakers & textures
+    const sr = this.ctx.sampleRate;
+    const bufLen = Math.floor(sr * 2.0);
+    this.noiseBuf = this.ctx.createBuffer(1, bufLen, sr);
+    const data = this.noiseBuf.getChannelData(0);
+    let b0 = 0, b1 = 0, b2 = 0;
+    for (let i = 0; i < bufLen; i++) {
+      const w = Math.random() * 2 - 1;
+      b0 = 0.997 * b0 + w * 0.029;
+      b1 = 0.985 * b1 + w * 0.032;
+      b2 = 0.950 * b2 + w * 0.048;
+      data[i] = (b0 + b1 + b2 + w * 0.14) * 1.4;
+    }
+
+    this.startMusicLoop();
   }
+
+  startMusicLoop() {
+    if (!this.ctx || this.musicTimer) return;
+    this.nextStepTime = this.ctx.currentTime + 0.06;
+    this.musicTimer = setInterval(() => this.scheduleMusic(), 40);
+  }
+
+  setMusicState(mode, paused, stage, finalLap, boosting) {
+    this.musicState.mode = mode;
+    this.musicState.paused = !!paused;
+    this.musicState.stage = stage | 0;
+    this.musicState.finalLap = !!finalLap;
+    this.musicState.boosting = !!boosting;
+    this.applyMusicMix();
+  }
+
+  applyMusicMix() {
+    if (!this.ctx || !this.musicMaster) return;
+    const now = this.ctx.currentTime;
+    const st = this.musicState;
+    if (this.muted || !this.musicEnabled) {
+      this.musicMaster.gain.setTargetAtTime(0.0001, now, 0.08);
+      return;
+    }
+    let targetGain = 0.34;
+    let targetCut = 3800;
+    let targetWet = 0.30;
+
+    if (st.paused) {
+      targetGain = 0.14;
+      targetCut = 540;
+      targetWet = 0.38;
+    } else if (st.mode === "menu") {
+      targetGain = 0.22;
+      targetCut = 2400;
+      targetWet = 0.38;
+    } else if (st.mode === "countdown") {
+      targetGain = 0.26;
+      targetCut = 2100;
+      targetWet = 0.32;
+    } else if (st.mode === "finished") {
+      targetGain = 0.24;
+      targetCut = 2700;
+      targetWet = 0.40;
+    } else {
+      // Racing: subtly sculpt organic timbre across the 4 vascular stages!
+      targetGain = st.boosting ? 0.38 : 0.34;
+      if (st.stage === 0) { targetCut = 3800; targetWet = 0.28; }      // Aortic: warm driving pulse
+      else if (st.stage === 1) { targetCut = 4800; targetWet = 0.32; } // Capillary: crisp shimmering marimba
+      else if (st.stage === 2) { targetCut = 2750; targetWet = 0.44; } // Venous: deep watery dub echoes
+      else { targetCut = 5200; targetWet = 0.34; }                     // Coronary: bright soaring finale
+      if (st.finalLap) targetCut += 900;
+      if (st.boosting) targetCut += 800;
+    }
+    this.musicMaster.gain.setTargetAtTime(targetGain, now, 0.12);
+    this.musicFilter.frequency.setTargetAtTime(clamp(targetCut, 320, 9000), now, 0.16);
+    if (this.delayWet) this.delayWet.gain.setTargetAtTime(targetWet, now, 0.18);
+  }
+
+  scheduleMusic() {
+    if (!this.ctx || this.ctx.state !== "running") return;
+    const lookahead = 0.14;
+    if (this.nextStepTime < this.ctx.currentTime - 0.25) {
+      this.nextStepTime = this.ctx.currentTime + 0.04;
+    }
+    while (this.nextStepTime < this.ctx.currentTime + lookahead) {
+      const bpm = (this.musicState.mode === "racing" && this.musicState.finalLap) ? 130
+                : (this.musicState.mode === "menu" || this.musicState.mode === "finished") ? 114
+                : 122;
+      const stepDur = (60 / bpm) / 4; // 16th note
+      // Subtle organic human swing on off-16ths
+      const swing = (this.stepIdx % 2 === 1) ? stepDur * 0.10 : 0;
+      if (!this.muted && this.musicEnabled) {
+        this.playMusicStep(this.stepIdx, this.nextStepTime + swing, stepDur);
+      }
+      this.nextStepTime += stepDur;
+      this.stepIdx = (this.stepIdx + 1) % 128; // 8-bar evolving phrase
+    }
+  }
+
+  playMusicStep(step, t, stepDur) {
+    const st = this.musicState;
+    const bar = Math.floor(step / 16);     // 0..7
+    const bar4 = bar % 4;                  // 0..3 harmonic progression
+    const s = step % 16;                   // 0..15 within bar
+    const isB = bar >= 4;                  // Second half opens up with soaring harmonics
+    const isRace = (st.mode === "racing");
+    const isActiveGroove = isRace && !st.paused;
+
+    // 4-Bar D-Dorian / Fmaj9 Bioluminescent Progression: Dm9 -> Fmaj9 -> G6/9 -> Am7/C
+    const bassRoots = [38, 41, 43, 45]; // D2, F2, G2, A2
+    const padChords = [
+      [50, 57, 60, 64], // Dm9  (D3, A3, C4, E4)
+      [53, 57, 60, 64], // Fmaj9(F3, A3, C4, E4)
+      [55, 59, 62, 64], // G6/9 (G3, B3, D4, E4)
+      [57, 60, 64, 67]  // Am7  (A3, C4, E4, G4)
+    ];
+
+    // 1. Breathing warm analog pad chord on every bar downbeat
+    if (s === 0) {
+      this.mPadChord(padChords[bar4], t, stepDur * 16.5, isRace ? 0.13 : 0.16);
+    }
+
+    // 2. Heartbeat organic kick (racing & light pulse on countdown)
+    if (isActiveGroove || (st.mode === "countdown" && !st.paused)) {
+      const kickVol = isActiveGroove ? 0.42 : 0.22;
+      if (s === 0 || s === 4 || s === 8 || s === 12) {
+        this.mKick(t, kickVol, false);
+      }
+      // Subtle biological "lub-dub" double-heartbeat ghost kick on syncopations
+      if (isActiveGroove && (s === 14 || (bar % 2 === 1 && s === 6))) {
+        this.mKick(t, kickVol * 0.48, true);
+      }
+    }
+
+    // 3. Organic brushed shaker & wooden hand-percussion groove
+    if (isActiveGroove) {
+      const shakerAccents = [0.22, 0.08, 0.34, 0.12, 0.20, 0.09, 0.36, 0.14, 0.22, 0.10, 0.35, 0.13, 0.21, 0.09, 0.38, 0.16];
+      this.mShaker(t, shakerAccents[s] * (st.stage === 1 ? 0.22 : 0.17));
+
+      // Hollow woody rim / conga clicks sent into dub delay
+      if (s === 4 || s === 12) {
+        this.mWoodPerc(t, 640, 0.14, true);
+      } else if (s === 7 || s === 10 || (st.stage === 1 && (s === 3 || s === 15))) {
+        const pitch = s === 7 ? 780 : (s === 10 ? 520 : 910);
+        this.mWoodPerc(t, pitch, 0.10, true);
+      }
+    }
+
+    // 4. Warm syncopated analog Moog-style bassline
+    if (isActiveGroove) {
+      const root = bassRoots[bar4];
+      const bassPat = [
+        [0, 0], [3, 0], [6, 7], [10, 0], [12, 5], [14, (bar4 === 3 ? 3 : -2)]
+      ];
+      for (const [pos, off] of bassPat) {
+        if (s === pos) {
+          const note = (bar4 === 3 && pos >= 12) ? 48 : (root + off); // Turnaround lift to C3
+          this.mBass(midiToHz(note), t, stepDur * (pos === 0 || pos === 6 ? 2.6 : 1.7), 0.28);
+          break;
+        }
+      }
+    }
+
+    // 5. Plucked organic Kalimba / Marimba arpeggio (plays softly in menu too!)
+    const kalimbaA = [
+      // Bar 0 (Dm9)
+      [62, null, 69, 64, null, 72, null, 69, 64, null, 67, null, 74, null, 72, 69],
+      // Bar 1 (Fmaj9)
+      [65, null, 69, 72, null, 76, null, 72, 69, null, 72, null, 74, null, 72, 67],
+      // Bar 2 (G6/9)
+      [67, null, 71, 74, null, 76, null, 74, 71, null, 67, null, 74, null, 71, 69],
+      // Bar 3 (Am7 -> C)
+      [69, null, 72, 76, null, 79, null, 76, 72, null, 69, null, 72, null, 74, 72]
+    ];
+    const kalimbaB = [
+      // Bar 4 (Dm9 soaring)
+      [74, null, 76, 72, null, 69, 72, null, 74, null, 79, null, 76, 74, 72, null],
+      // Bar 5 (Fmaj9 soaring)
+      [77, null, 76, 72, null, 74, 72, null, 69, null, 72, null, 76, null, 74, 72],
+      // Bar 6 (G6/9 soaring)
+      [79, null, 76, 74, null, 71, 74, null, 76, null, 79, null, 81, 79, 76, 74],
+      // Bar 7 (Am7 -> C turnaround)
+      [76, null, 72, 74, null, 76, null, 79, 76, null, 74, 72, 69, null, 72, 74]
+    ];
+    const kNote = (isB ? kalimbaB[bar4] : kalimbaA[bar4])[s];
+    if (kNote !== null) {
+      // In menu/finished play sparser ambient kalimba notes
+      if (isActiveGroove || s === 0 || s === 6 || s === 12) {
+        const vel = (s % 4 === 0 ? 0.16 : 0.115) * (isActiveGroove ? 1.0 : 0.72);
+        this.mKalimba(midiToHz(kNote), t, vel);
+      }
+    } else if (isActiveGroove && st.stage === 1 && (s === 5 || s === 13)) {
+      // Capillary Canyon sparkling high wooden overtone bounce
+      this.mKalimba(midiToHz(padChords[bar4][3] + 12), t, 0.085);
+    }
+
+    // 6. Bioluminescent breathy flute / harmonic air melody (Bars 5-8 & Coronary Bend!)
+    if (isActiveGroove && (isB || st.stage === 3)) {
+      const airNotes = [
+        { 0: 76, 8: 74, 12: 72 },
+        { 0: 72, 6: 74, 10: 76 },
+        { 0: 79, 8: 76, 12: 74 },
+        { 0: 76, 8: 72, 14: 74 }
+      ];
+      const aNote = airNotes[bar4][s];
+      if (aNote) {
+        this.mAirLead(midiToHz(aNote), t, stepDur * 5.2, 0.085);
+      }
+    }
+  }
+
+  mKick(t, vol, isGhost) {
+    const o = this.ctx.createOscillator();
+    const g = this.ctx.createGain();
+    o.type = "sine";
+    o.frequency.setValueAtTime(isGhost ? 94 : 114, t);
+    o.frequency.exponentialRampToValueAtTime(isGhost ? 48 : 43, t + (isGhost ? 0.09 : 0.13));
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.linearRampToValueAtTime(vol, t + 0.006);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + (isGhost ? 0.15 : 0.24));
+    o.connect(g); g.connect(this.musicFilter);
+    o.start(t); o.stop(t + 0.26);
+  }
+
+  mShaker(t, vol) {
+    if (!this.noiseBuf) return;
+    const src = this.ctx.createBufferSource();
+    src.buffer = this.noiseBuf;
+    const bp = this.ctx.createBiquadFilter();
+    bp.type = "bandpass";
+    bp.frequency.value = 6200 + Math.random() * 1100;
+    bp.Q.value = 1.6;
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.linearRampToValueAtTime(vol, t + 0.006);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.048);
+    src.connect(bp); bp.connect(g); g.connect(this.musicFilter);
+    const offset = Math.random() * 1.4;
+    src.start(t, offset, 0.06);
+  }
+
+  mWoodPerc(t, freq, vol, toDelay) {
+    const o = this.ctx.createOscillator();
+    const g = this.ctx.createGain();
+    o.type = "triangle";
+    o.frequency.setValueAtTime(freq, t);
+    o.frequency.exponentialRampToValueAtTime(freq * 0.66, t + 0.055);
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.linearRampToValueAtTime(vol, t + 0.003);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.075);
+    o.connect(g);
+    g.connect(this.musicFilter);
+    if (toDelay && this.delaySend) g.connect(this.delaySend);
+    o.start(t); o.stop(t + 0.09);
+  }
+
+  mBass(freq, t, dur, vol) {
+    const o1 = this.ctx.createOscillator();
+    const o2 = this.ctx.createOscillator();
+    const f = this.ctx.createBiquadFilter();
+    const g = this.ctx.createGain();
+    o1.type = "triangle";
+    o2.type = "sawtooth";
+    o1.frequency.setValueAtTime(freq, t);
+    o2.frequency.setValueAtTime(freq * 1.003, t);
+    f.type = "lowpass";
+    f.frequency.setValueAtTime(640, t);
+    f.frequency.exponentialRampToValueAtTime(165, t + Math.min(dur, 0.24));
+    f.Q.value = 2.0;
+
+    const g2 = this.ctx.createGain();
+    g2.gain.value = 0.28;
+    o1.connect(f);
+    o2.connect(g2); g2.connect(f);
+
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.linearRampToValueAtTime(vol, t + 0.012);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    f.connect(g); g.connect(this.musicFilter);
+    o1.start(t); o2.start(t);
+    o1.stop(t + dur + 0.03); o2.stop(t + dur + 0.03);
+  }
+
+  mKalimba(freq, t, vol) {
+    // Organic plucked marimba/kalimba: warm sine fundamental + woody 2.756x overtone ping
+    const o1 = this.ctx.createOscillator();
+    const o2 = this.ctx.createOscillator();
+    const g1 = this.ctx.createGain();
+    const g2 = this.ctx.createGain();
+    const out = this.ctx.createGain();
+    o1.type = "sine";
+    o2.type = "triangle";
+    o1.frequency.setValueAtTime(freq, t);
+    o2.frequency.setValueAtTime(freq * 2.756, t);
+
+    g1.gain.setValueAtTime(0.0001, t);
+    g1.gain.linearRampToValueAtTime(vol, t + 0.005);
+    g1.gain.exponentialRampToValueAtTime(0.0001, t + 0.42);
+
+    g2.gain.setValueAtTime(0.0001, t);
+    g2.gain.linearRampToValueAtTime(vol * 0.26, t + 0.003);
+    g2.gain.exponentialRampToValueAtTime(0.0001, t + 0.075);
+
+    o1.connect(g1); g1.connect(out);
+    o2.connect(g2); g2.connect(out);
+    out.connect(this.musicFilter);
+    if (this.delaySend) out.connect(this.delaySend);
+
+    o1.start(t); o2.start(t);
+    o1.stop(t + 0.45); o2.stop(t + 0.10);
+  }
+
+  mPadChord(notes, t, dur, vol) {
+    const f = this.ctx.createBiquadFilter();
+    f.type = "lowpass";
+    f.frequency.setValueAtTime(620, t);
+    f.frequency.linearRampToValueAtTime(1450, t + dur * 0.48);
+    f.frequency.linearRampToValueAtTime(760, t + dur);
+    f.Q.value = 0.8;
+
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.linearRampToValueAtTime(vol / notes.length, t + 0.55);
+    g.gain.setValueAtTime(vol / notes.length, t + Math.max(0.6, dur - 0.7));
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur + 0.15);
+
+    f.connect(g); g.connect(this.musicFilter);
+    notes.forEach((n, idx) => {
+      const o = this.ctx.createOscillator();
+      o.type = idx % 2 === 0 ? "triangle" : "sine";
+      o.frequency.setValueAtTime(midiToHz(n) * (1 + (idx - 1.5) * 0.0022), t);
+      o.connect(f);
+      o.start(t);
+      o.stop(t + dur + 0.20);
+    });
+  }
+
+  mAirLead(freq, t, dur, vol) {
+    const o = this.ctx.createOscillator();
+    const g = this.ctx.createGain();
+    o.type = "sine";
+    o.frequency.setValueAtTime(freq, t);
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.linearRampToValueAtTime(vol, t + 0.12);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(g);
+    g.connect(this.musicFilter);
+    if (this.delaySend) g.connect(this.delaySend);
+    o.start(t); o.stop(t + dur + 0.05);
+  }
+
   updateEngine(speedRatio, boosting, drifting, driftLvl, active) {
     if (!this.ctx || !this.engineGain) return;
     const now = this.ctx.currentTime;
@@ -1293,12 +1717,13 @@ class SoundFX {
     const freq = 58 + clamp(speedRatio, 0, 1.5) * 95 + (boosting ? 35 : 0);
     this.engineOsc.frequency.setTargetAtTime(freq, now, 0.05);
     this.engineFilter.frequency.setTargetAtTime(220 + speedRatio * 420 + (boosting ? 400 : 0), now, 0.05);
-    this.engineGain.gain.setTargetAtTime(0.038 + clamp(speedRatio, 0, 1) * 0.025, now, 0.08);
+    // Keep engine hum gentle so the organic electronic soundtrack shines through
+    this.engineGain.gain.setTargetAtTime(0.022 + clamp(speedRatio, 0, 1) * 0.018, now, 0.08);
 
     if (drifting) {
       const df = 240 + driftLvl * 140;
       this.driftOsc.frequency.setTargetAtTime(df, now, 0.05);
-      this.driftGain.gain.setTargetAtTime(0.028, now, 0.05);
+      this.driftGain.gain.setTargetAtTime(0.022, now, 0.05);
     } else {
       this.driftGain.gain.setTargetAtTime(0, now, 0.05);
     }
@@ -1314,7 +1739,7 @@ class SoundFX {
     g.gain.setValueAtTime(0.0001, now);
     g.gain.linearRampToValueAtTime(vol, now + 0.012);
     g.gain.exponentialRampToValueAtTime(0.0001, now + dur);
-    o.connect(g); g.connect(this.ctx.destination);
+    o.connect(g); g.connect(this.masterOut || this.ctx.destination);
     o.start(now); o.stop(now + dur + 0.02);
   }
   playCountdown(go) {
@@ -1545,7 +1970,7 @@ class VascularTrack {
       { label: "STAGE 3 • VENOUS RETURN TUNNEL",bg: "rgba(10, 54, 68, 0.82)",  border: "rgba(92, 235, 255, 0.60)",  color: "#c2f7ff" },
       { label: "STAGE 4 • CORONARY BEND",       bg: "rgba(78, 12, 46, 0.82)",  border: "rgba(255, 124, 194, 0.62)", color: "#ffd2eb" }
     ];
-    return stages[best];
+    return { ...stages[best], idx: best };
   }
 
   zoneName(s) {
@@ -2462,6 +2887,7 @@ const game = {
 const keys = {
   up: false, down: false, left: false, right: false,
   drift: false, item: false,
+  itemQueued: false, driftQueued: false,
   touchSteer: 0, touchSteerActive: false, tiltSteer: 0
 };
 const tilt = {
@@ -2769,6 +3195,7 @@ function updateTrafficLights(stage) {
 function stepSimulation(dt) {
   if (game.paused && !mp.inRace) {
     sfx.updateEngine(0, false, false, 0, false);
+    sfx.setMusicState(game.mode, true, sfx.musicState.stage, sfx.musicState.finalLap, false);
     return;
   }
   game.time += dt;
@@ -2820,6 +3247,7 @@ function stepSimulation(dt) {
   // Menu showcase lineup mode (all 4 realistic immune cells hovering side by side!)
   if (game.mode === "menu") {
     sfx.updateEngine(0, false, false, 0, false);
+    sfx.setMusicState("menu", false, 0, false, false);
     const showLats = [-0.54, -0.18, 0.18, 0.54];
     const showS = L - 22;
     for (const r of game.racers) {
@@ -2876,6 +3304,7 @@ function stepSimulation(dt) {
     }
     updateCamera(dt);
     sfx.updateEngine(gasHeld ? 0.35 : 0.05, false, false, 0, true);
+    sfx.setMusicState("countdown", game.paused, 0, false, false);
     return;
   }
 
@@ -2990,7 +3419,9 @@ function stepSimulation(dt) {
   updateCamera(dt);
   const player = game.racers.find(r => r.isPlayer);
   if (player) {
+    const zInfo = track.zoneInfo(player.s);
     sfx.updateEngine(player.speed / player.def.phys.maxSpeed, player.boostTimer > 0, player.drifting, player.driftLevel, game.mode === "racing" && !game.paused);
+    sfx.setMusicState(game.mode, game.paused, zInfo.idx, (player.lap || 1) >= TOTAL_LAPS, player.boostTimer > 0);
     const sl = document.getElementById("speed-lines");
     const boostOpacity = player.boostTimer > 0 ? 0.85 : clamp((player.speed - 68) / 28, 0, 0.42);
     sl.style.opacity = String(boostOpacity);
@@ -3055,18 +3486,20 @@ function updateRacer(r, dt, leaderProg) {
     brake = keys.down ? 1 : 0;
     const keySteer = (keys.right ? 1 : 0) - (keys.left ? 1 : 0);
     if (keySteer !== 0) steer = keySteer;
-    else if (keys.touchSteerActive) steer = keys.touchSteer;
-    else if (tilt.enabled) steer = keys.tiltSteer;
+    else if (keys.touchSteerActive) steer = clamp(keys.touchSteer * 1.14, -1.14, 1.14);
+    else if (tilt.enabled) steer = clamp(keys.tiltSteer * 1.10, -1.10, 1.10);
     else steer = 0;
-    wantDrift = keys.drift;
-    wantItem = keys.item && !prevItemKey;
+    wantDrift = keys.drift || keys.driftQueued;
+    wantItem = keys.itemQueued || (keys.item && !prevItemKey);
+    keys.itemQueued = false;
     prevItemKey = keys.item;
 
-    // Hop on drift press
-    if (wantDrift && !prevDriftKey && r.h <= 0.05 && r.stunTimer <= 0) {
+    // Hop on drift press (never drops quick taps)
+    if ((keys.driftQueued || (wantDrift && !prevDriftKey)) && r.h <= 0.05 && r.stunTimer <= 0) {
       r.vh = 6.8;
       sfx.playHop();
     }
+    keys.driftQueued = false;
     prevDriftKey = wantDrift;
   } else {
     // Smart AI controller: avoids RBCs, grabs boost pads, drifts corners!
@@ -3135,7 +3568,7 @@ function updateRacer(r, dt, leaderProg) {
 
   // Mario Kart Drift & Mini-Turbo Charging
   if (wantDrift && r.speed > 34 && r.stunTimer <= 0) {
-    if (!r.drifting && Math.abs(steer) > 0.15) {
+    if (!r.drifting && Math.abs(steer) > 0.07) {
       r.drifting = true;
       r.driftDir = Math.sign(steer);
       r.driftTime = 0;
@@ -3209,7 +3642,8 @@ function updateRacer(r, dt, leaderProg) {
   const speedSteerScale = clamp(r.speed / 28, 0.25, 1.0);
   const radSteerScale = clamp(spNow.radius / 13.5, 0.72, 1.12);
   const targetLatVel = effectiveSteer * phys.turnRate * 0.56 * speedSteerScale * radSteerScale - spNow.curv * (r.speed * 0.011);
-  r.latVel = lerp(r.latVel, targetLatVel, Math.min(1, dt * (r.drifting ? 6.5 : 9.5)));
+  const steerLerp = r.drifting ? 7.5 : ((!useAI && (keys.touchSteerActive || tilt.enabled)) ? 13.5 : 9.5);
+  r.latVel = lerp(r.latVel, targetLatVel, Math.min(1, dt * steerLerp));
   r.lat += r.latVel * dt;
 
   // Wall cushion bounce at edges of vessel floor arc
@@ -4326,6 +4760,7 @@ function setPaused(flag) {
     document.getElementById("btn-pause-restart").style.display = mp.inRace ? "none" : "block";
     document.getElementById("btn-pause-menu").textContent = mp.inRace ? "Leave Online Race" : "Change Cell";
     document.getElementById("btn-pause-autogas").textContent = "Auto-Gas: " + (game.autoGas ? "ON" : "OFF");
+    document.getElementById("btn-pause-music").textContent = "Music: " + (sfx.musicEnabled ? "ON" : "OFF");
     updateTiltUI();
     overlay.style.display = "flex";
     pauseBtn.textContent = "▶";
@@ -4333,6 +4768,7 @@ function setPaused(flag) {
     overlay.style.display = "none";
     pauseBtn.textContent = "⏸";
   }
+  sfx.setMusicState(game.mode, game.paused, sfx.musicState.stage, sfx.musicState.finalLap, false);
   syncTouchControlsVisibility();
 }
 
@@ -4342,6 +4778,14 @@ function toggleAutoGas() {
   document.getElementById("btn-auto-gas").textContent = label;
   const pg = document.getElementById("btn-pause-autogas");
   if (pg) pg.textContent = label;
+}
+
+function toggleMusic() {
+  sfx.init();
+  sfx.musicEnabled = !sfx.musicEnabled;
+  const pm = document.getElementById("btn-pause-music");
+  if (pm) pm.textContent = "Music: " + (sfx.musicEnabled ? "ON" : "OFF");
+  sfx.applyMusicMix();
 }
 
 document.getElementById("tab-solo").addEventListener("click", () => setMenuTab("solo"));
@@ -4403,6 +4847,7 @@ document.getElementById("btn-pause").addEventListener("click", () => setPaused(!
 document.getElementById("btn-resume").addEventListener("click", () => setPaused(false));
 document.getElementById("btn-pause-restart").addEventListener("click", () => startRace());
 document.getElementById("btn-pause-autogas").addEventListener("click", toggleAutoGas);
+document.getElementById("btn-pause-music").addEventListener("click", toggleMusic);
 document.getElementById("btn-pause-tilt").addEventListener("click", () => toggleTiltSteer());
 document.getElementById("btn-pause-menu").addEventListener("click", () => returnToMenu(false));
 document.getElementById("btn-auto-gas").addEventListener("click", toggleAutoGas);
@@ -4414,8 +4859,10 @@ document.getElementById("btn-cam").addEventListener("click", () => {
 });
 
 document.getElementById("btn-mute").addEventListener("click", (e) => {
+  sfx.init();
   sfx.muted = !sfx.muted;
   e.target.textContent = sfx.muted ? "🔇" : "🔊";
+  sfx.applyMusicMix();
 });
 
 function returnToMenu(keepRoom = false) {
@@ -4436,6 +4883,7 @@ function returnToMenu(keepRoom = false) {
   document.getElementById("menu-overlay").style.display = "flex";
   document.getElementById("speed-lines").style.opacity = "0";
   document.getElementById("mp-hud-badge").style.display = "none";
+  sfx.setMusicState("menu", false, 0, false, false);
   syncTouchControlsVisibility();
   updateLobbyUI();
 }
@@ -4458,8 +4906,10 @@ function handleKey(e, down) {
     }
   }
   if (down && (k === "KeyM" || key === "m" || key === "M")) {
+    sfx.init();
     sfx.muted = !sfx.muted;
     document.getElementById("btn-mute").textContent = sfx.muted ? "🔇" : "🔊";
+    sfx.applyMusicMix();
     return;
   }
   if (down && (k === "KeyR" || key === "r" || key === "R") && !mp.inRace && (game.mode === "racing" || game.mode === "finished" || game.paused)) {
@@ -4540,6 +4990,8 @@ function resetTouchInputs() {
   keys.touchSteer = 0;
   keys.drift = false;
   keys.item = false;
+  keys.itemQueued = false;
+  keys.driftQueued = false;
   touchBtnPointers.clear();
   steerPadEl.classList.remove("active", "steer-left", "steer-right");
   updateSteerKnobVisual(tilt.enabled ? keys.tiltSteer : 0);
@@ -4592,14 +5044,14 @@ function onDeviceOrientation(e) {
     tilt.calibrated = true;
   }
   const delta = raw - tilt.zero;
-  const deadzone = 3.5;
-  const maxDeg = 24.0;
+  const deadzone = 2.0;
+  const maxDeg = 16.0;
   let target = 0;
   if (Math.abs(delta) > deadzone) {
     const mag = clamp((Math.abs(delta) - deadzone) / (maxDeg - deadzone), 0, 1);
-    target = Math.sign(delta) * Math.pow(mag, 1.1);
+    target = Math.sign(delta) * Math.pow(mag, 0.85);
   }
-  keys.tiltSteer = lerp(keys.tiltSteer, target, 0.30);
+  keys.tiltSteer = lerp(keys.tiltSteer, target, 0.42);
   if (!keys.touchSteerActive) updateSteerKnobVisual(keys.tiltSteer);
 }
 
@@ -4664,17 +5116,17 @@ if (screen.orientation && screen.orientation.addEventListener) {
   });
 }
 
-// Slide-to-steer analog thumb pad (uses pointer capture so dragging outside never drops steering!)
+// High-sensitivity slide-to-steer analog thumb pad (short throw, responsive curve, pointer capture)
 function updateSteerFromPointer(clientX) {
   const rect = steerPadEl.getBoundingClientRect();
   const centerX = rect.left + rect.width * 0.5;
-  const maxTravel = Math.max(30, rect.width * 0.42);
+  const maxTravel = Math.max(22, rect.width * 0.26);
   const raw = clamp((clientX - centerX) / maxTravel, -1, 1);
-  const dz = 0.06;
+  const dz = 0.02;
   let val = 0;
   if (Math.abs(raw) > dz) {
     const mag = (Math.abs(raw) - dz) / (1 - dz);
-    val = Math.sign(raw) * Math.pow(mag, 1.12);
+    val = Math.sign(raw) * Math.pow(mag, 0.72);
   }
   keys.touchSteer = val;
   updateSteerKnobVisual(val);
@@ -4707,15 +5159,17 @@ steerPadEl.addEventListener("pointerup", releaseSteerPointer);
 steerPadEl.addEventListener("pointercancel", releaseSteerPointer);
 steerPadEl.addEventListener("lostpointercapture", releaseSteerPointer);
 
-// Multi-touch DRIFT and ITEM buttons with per-pointer capture (never cancels if thumb shifts)
-function bindTouchButton(id, prop) {
+// High-sensitivity multi-touch DRIFT and ITEM buttons (latched quick taps + pointer capture + micro-haptics)
+function bindTouchButton(id, prop, queueProp) {
   const el = document.getElementById(id);
   el.addEventListener("pointerdown", (e) => {
     e.preventDefault();
     sfx.init();
     touchBtnPointers.set(id, e.pointerId);
     keys[prop] = true;
+    if (queueProp) keys[queueProp] = true;
     el.classList.add("active");
+    if (navigator.vibrate) { try { navigator.vibrate(10); } catch (_) {} }
     try { el.setPointerCapture(e.pointerId); } catch (_) {}
   });
   const release = (e) => {
@@ -4728,20 +5182,18 @@ function bindTouchButton(id, prop) {
   el.addEventListener("pointercancel", release);
   el.addEventListener("lostpointercapture", release);
 }
-bindTouchButton("t-drift", "drift");
-bindTouchButton("t-item", "item");
+bindTouchButton("t-drift", "drift", "driftQueued");
+bindTouchButton("t-item", "item", "itemQueued");
 
 tTiltBtn.addEventListener("click", (e) => { e.preventDefault(); toggleTiltSteer(); });
 tRecenterBtn.addEventListener("click", (e) => { e.preventDefault(); recenterTilt(); });
 
-// Also unlock audio & activate touch UI automatically if a touch tap occurs on a hybrid device
+// Unlock organic soundtrack on first pointer interaction & auto-enable touch UI on hybrid devices
 window.addEventListener("pointerdown", (e) => {
-  if (e.pointerType === "touch") {
-    sfx.init();
-    if (!isTouch) {
-      isTouch = true;
-      enableTouchUI();
-    }
+  sfx.init();
+  if (e.pointerType === "touch" && !isTouch) {
+    isTouch = true;
+    enableTouchUI();
   }
 }, { passive: true });
 
