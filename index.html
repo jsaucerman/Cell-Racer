@@ -1,0 +1,3235 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'><circle cx='32' cy='32' r='28' fill='%23d92638'/><circle cx='32' cy='32' r='13' fill='%237a0c18'/></svg>" />
+<title>Cell Racer — 3D Immune Cell Racing</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; -webkit-user-select: none; }
+  html, body {
+    width: 100%; height: 100%; overflow: hidden;
+    background: #1a060b;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    color: #fff;
+  }
+  #game-wrap {
+    position: relative; width: 100%; height: 100%; overflow: hidden;
+    background: radial-gradient(circle at center, #4a0e1a 0%, #1c050a 100%);
+  }
+  canvas#gl {
+    position: absolute; inset: 0; width: 100%; height: 100%; display: block;
+  }
+
+  /* Speed lines overlay */
+  #speed-lines {
+    position: absolute; inset: 0; pointer-events: none; opacity: 0;
+    transition: opacity 0.12s ease;
+    background: repeating-conic-gradient(
+      from 0deg at 50% 50%,
+      rgba(255, 255, 255, 0) 0deg 6deg,
+      rgba(255, 240, 190, 0.16) 6.5deg 7.2deg,
+      rgba(255, 255, 255, 0) 7.5deg 15deg
+    );
+    -webkit-mask-image: radial-gradient(circle at center, transparent 38%, black 85%);
+    mask-image: radial-gradient(circle at center, transparent 38%, black 85%);
+  }
+  #damage-flash {
+    position: absolute; inset: 0; pointer-events: none; opacity: 0;
+    background: radial-gradient(circle at center, transparent 40%, rgba(255, 35, 55, 0.55) 100%);
+    transition: opacity 0.15s ease;
+  }
+
+  /* ---- HUD ---- */
+  #hud {
+    position: absolute; inset: 0; pointer-events: none;
+    display: none;
+  }
+  .hud-pill {
+    background: rgba(20, 8, 12, 0.72);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    border: 2px solid rgba(255, 232, 224, 0.28);
+    border-radius: 16px;
+    box-shadow: 0 8px 24px rgba(0,0,0,0.38), inset 0 1px 0 rgba(255,255,255,0.18);
+  }
+
+  /* Top-left Item Slot */
+  #item-box-wrap {
+    position: absolute; top: 16px; left: 16px;
+    display: flex; align-items: center; gap: 10px;
+  }
+  #item-slot {
+    width: 78px; height: 78px;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    border-radius: 20px;
+    background: linear-gradient(155deg, rgba(255,255,255,0.22), rgba(25,10,15,0.82));
+    border: 3px solid rgba(255, 214, 112, 0.75);
+    box-shadow: 0 8px 20px rgba(0,0,0,0.45), inset 0 0 18px rgba(255, 214, 112, 0.18);
+    position: relative;
+    transition: transform 0.15s ease;
+  }
+  #item-slot.ready {
+    animation: itemPulse 0.9s infinite ease-in-out;
+  }
+  @keyframes itemPulse {
+    0%, 100% { transform: scale(1); }
+    50% { transform: scale(1.06); }
+  }
+  #item-icon {
+    font-size: 32px; line-height: 1; filter: drop-shadow(0 2px 4px rgba(0,0,0,0.5));
+  }
+  #item-count {
+    position: absolute; bottom: 4px; right: 7px;
+    font-size: 13px; font-weight: 900; color: #ffe066;
+    text-shadow: 0 1px 3px #000;
+  }
+  #item-label-box {
+    padding: 8px 13px;
+    max-width: 190px;
+  }
+  #item-name {
+    font-size: 13px; font-weight: 800; letter-spacing: 0.03em; color: #fff6e6;
+    text-transform: uppercase;
+  }
+  #item-hint {
+    font-size: 11px; color: rgba(255, 232, 224, 0.75); margin-top: 2px;
+  }
+
+  /* Top-center Zone & Alerts */
+  #top-center {
+    position: absolute; top: 14px; left: 50%; transform: translateX(-50%);
+    display: flex; flex-direction: column; align-items: center; gap: 6px;
+  }
+  #zone-banner {
+    padding: 5px 14px; border-radius: 999px;
+    font-size: 12px; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase;
+    background: rgba(20, 8, 12, 0.65);
+    border: 1.5px solid rgba(255, 255, 255, 0.22);
+    color: #ffd8c9;
+  }
+  #race-alert {
+    font-size: 28px; font-weight: 900; font-style: italic;
+    letter-spacing: 0.04em; text-transform: uppercase;
+    color: #ffe45e;
+    text-shadow: 0 4px 0 #8a2600, 0 8px 20px rgba(0,0,0,0.65);
+    opacity: 0; transform: scale(0.8);
+    transition: opacity 0.2s ease, transform 0.2s ease;
+    white-space: nowrap;
+  }
+  #race-alert.show { opacity: 1; transform: scale(1); }
+
+  /* Top-right Lap & Timer */
+  #race-stats {
+    position: absolute; top: 16px; right: 16px;
+    display: flex; align-items: center; gap: 8px;
+  }
+  #lap-box {
+    padding: 8px 16px; text-align: right;
+  }
+  #lap-text {
+    font-size: 20px; font-weight: 900; font-style: italic; color: #fff;
+    letter-spacing: 0.03em;
+    text-shadow: 0 2px 0 rgba(0,0,0,0.5);
+  }
+  #lap-text span { color: #ffcf4d; }
+  #timer-text {
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 13px; font-weight: 700; color: rgba(255, 238, 232, 0.85);
+    margin-top: 1px;
+  }
+  .hud-btn {
+    pointer-events: auto; cursor: pointer;
+    width: 38px; height: 38px; border-radius: 12px;
+    background: rgba(20, 8, 12, 0.72);
+    border: 1.5px solid rgba(255, 232, 224, 0.28);
+    color: #fff; font-size: 16px; font-weight: 700;
+    display: flex; align-items: center; justify-content: center;
+    transition: transform 0.12s, background 0.15s;
+  }
+  .hud-btn:hover { background: rgba(255, 255, 255, 0.2); transform: translateY(-1px); }
+
+  /* Bottom-left Minimap */
+  #minimap-wrap {
+    position: absolute; bottom: 18px; left: 18px;
+    padding: 8px;
+  }
+  canvas#minimap {
+    display: block; width: 136px; height: 136px;
+  }
+  #rbc-counter {
+    text-align: center; font-size: 11px; font-weight: 700;
+    color: rgba(255, 225, 220, 0.82); margin-top: 3px;
+  }
+
+  /* Bottom-center Drift & Speed Bar */
+  #speed-cluster {
+    position: absolute; bottom: 18px; left: 50%; transform: translateX(-50%);
+    display: flex; flex-direction: column; align-items: center; gap: 6px;
+  }
+  #drift-meter-wrap {
+    width: 190px; height: 10px; border-radius: 999px;
+    background: rgba(15, 6, 10, 0.75);
+    border: 1.5px solid rgba(255,255,255,0.28);
+    overflow: hidden; opacity: 0; transition: opacity 0.15s;
+  }
+  #drift-meter-wrap.active { opacity: 1; }
+  #drift-fill {
+    height: 100%; width: 0%; border-radius: 999px;
+    background: linear-gradient(90deg, #38e8ff, #ffae2b, #ff4d94);
+    transition: width 0.04s linear;
+  }
+  #speed-pill {
+    padding: 6px 18px; display: flex; align-items: baseline; gap: 6px;
+  }
+  #speed-val {
+    font-size: 26px; font-weight: 900; font-style: italic;
+    font-variant-numeric: tabular-nums; color: #fff;
+  }
+  #speed-unit {
+    font-size: 12px; font-weight: 800; letter-spacing: 0.04em;
+    color: #ffd085;
+  }
+  #controls-tip {
+    font-size: 11px; color: rgba(255, 232, 224, 0.72);
+    background: rgba(20, 8, 12, 0.55); padding: 3px 10px; border-radius: 999px;
+    white-space: nowrap;
+  }
+
+  /* Bottom-right Position Badge */
+  #pos-badge {
+    position: absolute; bottom: 18px; right: 20px;
+    display: flex; align-items: flex-start; justify-content: center;
+    padding: 6px 18px 8px;
+  }
+  #pos-num {
+    font-size: 56px; font-weight: 900; font-style: italic; line-height: 0.95;
+    color: #ffe047;
+    text-shadow: 0 4px 0 #8f3e00, 0 8px 18px rgba(0,0,0,0.65);
+  }
+  #pos-ord {
+    font-size: 22px; font-weight: 900; font-style: italic;
+    color: #fff6d6; margin-top: 4px; margin-left: 2px;
+    text-shadow: 0 2px 0 #703000;
+  }
+  #pos-badge.p2 #pos-num { color: #e2edf7; text-shadow: 0 4px 0 #485d73, 0 8px 18px rgba(0,0,0,0.65); }
+  #pos-badge.p3 #pos-num { color: #f5a562; text-shadow: 0 4px 0 #6e3508, 0 8px 18px rgba(0,0,0,0.65); }
+  #pos-badge.p4 #pos-num { color: #ff7a8a; text-shadow: 0 4px 0 #6e1021, 0 8px 18px rgba(0,0,0,0.65); }
+
+  /* Countdown Traffic Light */
+  #countdown-overlay {
+    position: absolute; inset: 0; pointer-events: none;
+    display: none; flex-direction: column; align-items: center; justify-content: center;
+    gap: 14px;
+  }
+  #traffic-light {
+    display: flex; gap: 14px; padding: 12px 20px; border-radius: 999px;
+    background: rgba(18, 8, 12, 0.85);
+    border: 3px solid rgba(255, 240, 230, 0.35);
+    box-shadow: 0 12px 32px rgba(0,0,0,0.55);
+  }
+  .t-bulb {
+    width: 30px; height: 30px; border-radius: 50%;
+    background: rgba(255,255,255,0.12);
+    border: 2px solid rgba(255,255,255,0.22);
+    transition: all 0.12s ease;
+  }
+  .t-bulb.red { background: #ff3b4e; box-shadow: 0 0 20px #ff3b4e; border-color: #ffd1d6; }
+  .t-bulb.amber { background: #ffb72b; box-shadow: 0 0 20px #ffb72b; border-color: #fff0c2; }
+  .t-bulb.green { background: #2ce88a; box-shadow: 0 0 24px #2ce88a; border-color: #d9ffec; }
+  #countdown-text {
+    font-size: 72px; font-weight: 900; font-style: italic;
+    color: #fff; text-shadow: 0 6px 0 #991f2f, 0 12px 30px rgba(0,0,0,0.65);
+    letter-spacing: 0.04em;
+  }
+  #rocket-tip {
+    font-size: 13px; font-weight: 700; color: #ffe8a3;
+    background: rgba(20, 8, 12, 0.72); padding: 5px 14px; border-radius: 999px;
+  }
+
+  /* ---- Menu / Character Select Overlay ---- */
+  #menu-overlay {
+    position: absolute; inset: 0;
+    display: flex; flex-direction: column; align-items: center; justify-content: space-between;
+    padding: 20px 18px 22px;
+    background: linear-gradient(180deg, rgba(24, 5, 10, 0.72) 0%, rgba(24, 5, 10, 0.25) 45%, rgba(24, 5, 10, 0.84) 100%);
+    z-index: 20;
+    overflow-y: auto;
+  }
+  .title-block { text-align: center; max-width: 720px; }
+  .title-kicker {
+    display: inline-block; font-size: 11px; font-weight: 800;
+    letter-spacing: 0.18em; text-transform: uppercase;
+    color: #ffd37a; margin-bottom: 4px;
+  }
+  h1.game-title {
+    font-size: clamp(28px, 5vw, 48px);
+    font-weight: 900; font-style: italic; line-height: 1.02;
+    letter-spacing: -0.01em;
+    color: #fff8f2;
+    text-shadow: 0 4px 0 #a31b2c, 0 10px 28px rgba(0,0,0,0.55);
+  }
+  .title-sub {
+    margin-top: 6px; font-size: 14px; color: rgba(255, 236, 228, 0.88);
+    text-shadow: 0 1px 4px rgba(0,0,0,0.7);
+  }
+
+  /* Racer Cards */
+  .racer-panel {
+    width: 100%; max-width: 860px;
+    display: flex; flex-direction: column; gap: 12px;
+  }
+  .racer-grid {
+    display: grid; grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 10px;
+  }
+  @media (max-width: 720px) {
+    .racer-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    #item-label-box { display: none; }
+    #controls-tip { display: none; }
+    #minimap-wrap { bottom: 106px; left: 10px; }
+    canvas#minimap { width: 96px; height: 96px; }
+  }
+  .racer-card {
+    cursor: pointer;
+    background: rgba(26, 10, 15, 0.78);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+    border: 2px solid rgba(255, 232, 224, 0.22);
+    border-radius: 16px;
+    padding: 12px 12px 11px;
+    transition: transform 0.16s ease, border-color 0.16s ease, background 0.16s ease, box-shadow 0.16s ease;
+    text-align: left;
+  }
+  .racer-card:hover {
+    transform: translateY(-3px);
+    border-color: rgba(255, 224, 150, 0.65);
+    background: rgba(42, 16, 24, 0.86);
+  }
+  .racer-card.selected {
+    transform: translateY(-4px);
+    border-color: #ffd447;
+    background: rgba(58, 18, 28, 0.92);
+    box-shadow: 0 10px 26px rgba(0,0,0,0.48), 0 0 0 2px rgba(255, 212, 71, 0.35);
+  }
+  .rc-top {
+    display: flex; align-items: center; gap: 9px; margin-bottom: 6px;
+  }
+  .rc-swatch {
+    width: 34px; height: 34px; border-radius: 50%; flex-shrink: 0;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 17px; font-weight: 900;
+    border: 2px solid rgba(255,255,255,0.65);
+    box-shadow: inset 0 -4px 8px rgba(0,0,0,0.28);
+  }
+  .rc-name {
+    font-size: 15px; font-weight: 900; color: #fff; line-height: 1.1;
+  }
+  .rc-role {
+    font-size: 11px; font-weight: 700; color: #ffd480; margin-top: 1px;
+  }
+  .rc-bio {
+    font-size: 11.5px; line-height: 1.32; color: rgba(255, 235, 228, 0.78);
+    margin-bottom: 8px; min-height: 30px;
+  }
+  .stat-row {
+    display: flex; align-items: center; gap: 6px; margin-top: 3px;
+    font-size: 10.5px; font-weight: 700; color: rgba(255, 235, 228, 0.8);
+  }
+  .stat-row span.sl { width: 46px; }
+  .stat-bar {
+    flex: 1; height: 6px; border-radius: 999px;
+    background: rgba(255,255,255,0.14); overflow: hidden;
+  }
+  .stat-fill {
+    height: 100%; border-radius: 999px;
+    background: linear-gradient(90deg, #ff9933, #ffe055);
+  }
+
+  .start-row {
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 12px;
+  }
+  .btn-primary {
+    cursor: pointer;
+    padding: 13px 34px; border-radius: 999px;
+    border: 2.5px solid #fff3c4;
+    background: linear-gradient(180deg, #ffca3a 0%, #f27813 100%);
+    color: #2b0904;
+    font-size: 17px; font-weight: 900; font-style: italic;
+    letter-spacing: 0.05em; text-transform: uppercase;
+    box-shadow: 0 6px 0 #9c3d00, 0 12px 28px rgba(0,0,0,0.45);
+    transition: transform 0.1s ease, box-shadow 0.1s ease;
+  }
+  .btn-primary:hover { transform: translateY(-2px); box-shadow: 0 8px 0 #9c3d00, 0 16px 32px rgba(0,0,0,0.5); }
+  .btn-primary:active { transform: translateY(3px); box-shadow: 0 3px 0 #9c3d00, 0 6px 14px rgba(0,0,0,0.45); }
+  .btn-secondary {
+    cursor: pointer;
+    padding: 11px 22px; border-radius: 999px;
+    border: 2px solid rgba(255, 232, 224, 0.35);
+    background: rgba(28, 10, 15, 0.78);
+    color: #fff6ee; font-size: 13px; font-weight: 800;
+    transition: background 0.15s;
+  }
+  .btn-secondary:hover { background: rgba(255, 255, 255, 0.18); }
+  .controls-bar {
+    font-size: 12px; color: rgba(255, 235, 228, 0.82);
+    text-align: center;
+    background: rgba(20, 8, 12, 0.65);
+    padding: 6px 14px; border-radius: 999px;
+    border: 1px solid rgba(255,255,255,0.16);
+  }
+  .kbd {
+    display: inline-block; padding: 1px 6px; margin: 0 2px;
+    border-radius: 5px; background: rgba(255,255,255,0.18);
+    border: 1px solid rgba(255,255,255,0.32);
+    font-family: ui-monospace, monospace; font-size: 11px; font-weight: 700; color: #fff;
+  }
+
+  /* ---- Finish / Results Modal ---- */
+  #finish-overlay {
+    position: absolute; inset: 0; z-index: 25;
+    display: none; align-items: center; justify-content: center;
+    background: rgba(18, 4, 8, 0.76);
+    backdrop-filter: blur(8px);
+    padding: 16px;
+  }
+  .finish-card {
+    width: 100%; max-width: 520px;
+    background: rgba(34, 12, 18, 0.94);
+    border: 2.5px solid rgba(255, 218, 120, 0.6);
+    border-radius: 22px; padding: 24px 24px 20px;
+    box-shadow: 0 20px 50px rgba(0,0,0,0.6);
+    text-align: center;
+  }
+  .finish-place {
+    font-size: 46px; font-weight: 900; font-style: italic;
+    color: #ffe047; text-shadow: 0 4px 0 #8f3e00;
+  }
+  .finish-sub {
+    font-size: 14px; color: rgba(255, 235, 228, 0.85); margin-top: 2px; margin-bottom: 14px;
+  }
+  .standings-list {
+    display: flex; flex-direction: column; gap: 7px; margin-bottom: 16px;
+  }
+  .standing-row {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 9px 13px; border-radius: 12px;
+    background: rgba(255,255,255,0.07);
+    border: 1px solid rgba(255,255,255,0.12);
+    font-size: 14px; font-weight: 700;
+  }
+  .standing-row.me {
+    background: rgba(255, 208, 70, 0.18);
+    border-color: rgba(255, 214, 90, 0.65);
+  }
+  .standing-left { display: flex; align-items: center; gap: 10px; }
+  .standing-rank {
+    width: 26px; height: 26px; border-radius: 50%;
+    background: rgba(255,255,255,0.16);
+    display: flex; align-items: center; justify-content: center;
+    font-size: 13px; font-weight: 900;
+  }
+  .standing-row:first-child .standing-rank { background: #ffd447; color: #361200; }
+  .finish-metrics {
+    display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 18px;
+  }
+  .metric-box {
+    background: rgba(0,0,0,0.28); border-radius: 12px; padding: 8px 6px;
+    border: 1px solid rgba(255,255,255,0.1);
+  }
+  .metric-val { font-size: 17px; font-weight: 900; color: #ffe08a; }
+  .metric-lbl { font-size: 11px; color: rgba(255,230,225,0.72); margin-top: 2px; }
+
+  /* Mobile Touch Controls */
+  #touch-controls {
+    position: absolute; inset: auto 0 12px 0; pointer-events: none;
+    display: none; justify-content: space-between; padding: 0 14px; z-index: 15;
+  }
+  .touch-group { display: flex; gap: 10px; pointer-events: auto; }
+  .touch-btn {
+    width: 58px; height: 58px; border-radius: 50%;
+    background: rgba(25, 10, 15, 0.72);
+    border: 2px solid rgba(255, 232, 224, 0.42);
+    color: #fff; font-size: 18px; font-weight: 900;
+    display: flex; align-items: center; justify-content: center;
+    touch-action: none;
+  }
+  .touch-btn.active { background: rgba(255, 204, 68, 0.85); color: #2b0904; }
+  .touch-btn.item-t { border-color: #ffd447; font-size: 13px; }
+</style>
+</head>
+<body>
+<div id="game-wrap">
+  <canvas id="gl"></canvas>
+  <div id="speed-lines"></div>
+  <div id="damage-flash"></div>
+
+  <!-- HUD -->
+  <div id="hud">
+    <div id="item-box-wrap">
+      <div id="item-slot">
+        <div id="item-icon">—</div>
+        <div id="item-count"></div>
+      </div>
+      <div id="item-label-box" class="hud-pill">
+        <div id="item-name">NO ITEM</div>
+        <div id="item-hint">Grab glowing bio-cubes!</div>
+      </div>
+    </div>
+
+    <div id="top-center">
+      <div id="zone-banner">AORTIC ARCHWAY</div>
+      <div id="race-alert">FINAL LAP!</div>
+    </div>
+
+    <div id="race-stats">
+      <div id="lap-box" class="hud-pill">
+        <div id="lap-text">LAP <span>1</span>/3</div>
+        <div id="timer-text">00:00.0</div>
+      </div>
+      <button id="btn-cam" class="hud-btn" title="Switch Camera POV (C)">🎥</button>
+      <button id="btn-mute" class="hud-btn" title="Toggle Sound (M)">🔊</button>
+      <button id="btn-menu" class="hud-btn" title="Back to Racer Select">☰</button>
+    </div>
+
+    <div id="minimap-wrap" class="hud-pill">
+      <canvas id="minimap" width="136" height="136"></canvas>
+      <div id="rbc-counter">RBC Hits: 0</div>
+    </div>
+
+    <div id="speed-cluster">
+      <div id="drift-meter-wrap"><div id="drift-fill"></div></div>
+      <div id="speed-pill" class="hud-pill">
+        <span id="speed-val">0</span>
+        <span id="speed-unit">µm/s</span>
+      </div>
+      <div id="controls-tip">
+        <span class="kbd">W/↑</span> Gas &nbsp;
+        <span class="kbd">A/D</span> Steer &nbsp;
+        <span class="kbd">Space</span> Drift &nbsp;
+        <span class="kbd">E</span> Item
+      </div>
+    </div>
+
+    <div id="pos-badge" class="hud-pill">
+      <span id="pos-num">1</span><span id="pos-ord">st</span>
+    </div>
+  </div>
+
+  <!-- Countdown -->
+  <div id="countdown-overlay">
+    <div id="traffic-light">
+      <div class="t-bulb" id="bulb-0"></div>
+      <div class="t-bulb" id="bulb-1"></div>
+      <div class="t-bulb" id="bulb-2"></div>
+    </div>
+    <div id="countdown-text">3</div>
+    <div id="rocket-tip">Hold Gas right after "2" for a Rocket Boost!</div>
+  </div>
+
+  <!-- Touch controls -->
+  <div id="touch-controls">
+    <div class="touch-group">
+      <button class="touch-btn" id="t-left">◀</button>
+      <button class="touch-btn" id="t-right">▶</button>
+    </div>
+    <div class="touch-group">
+      <button class="touch-btn item-t" id="t-item">ITEM</button>
+      <button class="touch-btn" id="t-drift">DRIFT</button>
+    </div>
+  </div>
+
+  <!-- Title & Character Select -->
+  <div id="menu-overlay">
+    <div class="title-block">
+      <div class="title-kicker">3D Vascular Circuit • 3 Laps</div>
+      <h1 class="game-title">CELL RACER</h1>
+      <p class="title-sub">Choose your immune cell racer, drift through pulsing arteries &amp; veins, and dodge streaming red blood cells!</p>
+    </div>
+
+    <div class="racer-panel">
+      <div class="racer-grid" id="racer-grid"></div>
+      <div class="start-row">
+        <button class="btn-primary" id="btn-start">START RACE</button>
+        <button class="btn-secondary" id="btn-auto-gas">Auto-Gas: OFF</button>
+      </div>
+      <div class="controls-bar">
+        <span class="kbd">W</span>/<span class="kbd">↑</span> Accelerate &nbsp;·&nbsp;
+        <span class="kbd">A</span><span class="kbd">D</span>/<span class="kbd">←</span><span class="kbd">→</span> Steer &nbsp;·&nbsp;
+        <span class="kbd">Space</span>/<span class="kbd">Shift</span> Hop &amp; Drift Turbo &nbsp;·&nbsp;
+        <span class="kbd">E</span>/<span class="kbd">F</span> Use Bio-Item &nbsp;·&nbsp;
+        <span class="kbd">C</span> POV
+      </div>
+    </div>
+  </div>
+
+  <!-- Finish Screen -->
+  <div id="finish-overlay">
+    <div class="finish-card">
+      <div class="finish-place" id="fin-place">1ST PLACE!</div>
+      <div class="finish-sub" id="fin-sub">Aortic Circuit Complete</div>
+      <div class="standings-list" id="fin-standings"></div>
+      <div class="finish-metrics">
+        <div class="metric-box">
+          <div class="metric-val" id="fin-time">01:24.3</div>
+          <div class="metric-lbl">Total Time</div>
+        </div>
+        <div class="metric-box">
+          <div class="metric-val" id="fin-best">00:26.8</div>
+          <div class="metric-lbl">Best Lap</div>
+        </div>
+        <div class="metric-box">
+          <div class="metric-val" id="fin-rbc">0</div>
+          <div class="metric-lbl">RBC Bumps</div>
+        </div>
+      </div>
+      <div class="start-row">
+        <button class="btn-primary" id="btn-race-again">RACE AGAIN</button>
+        <button class="btn-secondary" id="btn-change-cell">CHANGE CELL</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+(() => {
+"use strict";
+
+/* ============================================================================
+ * 1. IMMUNE CELL ROSTER & BIOLOGICAL ITEMS
+ * ============================================================================ */
+const RACER_DEFS = [
+  {
+    id: "neutrophil",
+    name: "Neutrophil",
+    tag: "First Responder • Balanced",
+    bio: "Multi-lobed nucleus & enzyme granules. Smooth all-rounder built for fast arterial sweeps.",
+    icon: "🧬",
+    swatchBg: "linear-gradient(135deg, #d6f4ff, #54b8e8)",
+    bodyColor: [0.85, 0.94, 1.0],
+    nucleusColor: [0.27, 0.20, 0.62],
+    kartColor: [0.16, 0.58, 0.92],
+    trimColor: [1.0, 0.84, 0.25],
+    mapColor: "#54d1ff",
+    stats: { speed: 4, accel: 4, handling: 4, weight: 3 },
+    phys: { maxSpeed: 74, accel: 48, turnRate: 2.35, driftCharge: 1.05, stunScale: 1.0, mass: 1.0 }
+  },
+  {
+    id: "tcell",
+    name: "T Cell",
+    tag: "Cytotoxic • Drift Ace",
+    bio: "Studded with TCR receptor forks. Razor-sharp drifting and blazing straightaway speed.",
+    icon: "⚡",
+    swatchBg: "linear-gradient(135deg, #6ef7e8, #0098a6)",
+    bodyColor: [0.20, 0.92, 0.88],
+    nucleusColor: [0.05, 0.36, 0.56],
+    kartColor: [0.06, 0.72, 0.78],
+    trimColor: [1.0, 0.96, 0.48],
+    mapColor: "#2bffd8",
+    stats: { speed: 5, accel: 3, handling: 5, weight: 2 },
+    phys: { maxSpeed: 77, accel: 43, turnRate: 2.65, driftCharge: 1.15, stunScale: 1.12, mass: 0.85 }
+  },
+  {
+    id: "macrophage",
+    name: "Macrophage",
+    tag: "Heavy Phagocyte • Tank",
+    bio: "Waving pseudopod arms & heavy bio-cruiser. Shrugs off RBC bumps and bullies rival cells.",
+    icon: "🛡️",
+    swatchBg: "linear-gradient(135deg, #ffe27a, #e67c19)",
+    bodyColor: [1.0, 0.78, 0.28],
+    nucleusColor: [0.68, 0.28, 0.08],
+    kartColor: [0.92, 0.44, 0.10],
+    trimColor: [0.26, 0.92, 0.68],
+    mapColor: "#ffb833",
+    stats: { speed: 5, accel: 2, handling: 3, weight: 5 },
+    phys: { maxSpeed: 78, accel: 39, turnRate: 2.08, driftCharge: 0.95, stunScale: 0.52, mass: 1.55 }
+  },
+  {
+    id: "bcell",
+    name: "B Cell",
+    tag: "Antibody Ace • Turbo",
+    bio: "Crowned with spinning Y-shaped antibodies. Instant launch acceleration & rapid mini-turbos.",
+    icon: "🎯",
+    swatchBg: "linear-gradient(135deg, #ff99c2, #e03a7a)",
+    bodyColor: [1.0, 0.50, 0.72],
+    nucleusColor: [0.64, 0.12, 0.36],
+    kartColor: [0.94, 0.24, 0.52],
+    trimColor: [1.0, 0.88, 0.34],
+    mapColor: "#ff66a8",
+    stats: { speed: 3, accel: 5, handling: 5, weight: 3 },
+    phys: { maxSpeed: 72, accel: 55, turnRate: 2.55, driftCharge: 1.28, stunScale: 0.95, mass: 0.95 }
+  }
+];
+
+const ITEMS = {
+  atp:      { id: "atp",      name: "ATP Surge",      icon: "⚡", hint: "Instant plasma boost!", charges: 1 },
+  triple:   { id: "triple",   name: "Triple ATP",     icon: "🔋", hint: "3x turbo bursts!", charges: 3 },
+  antibody: { id: "antibody", name: "Y-Antibody",     icon: "🎯", hint: "Homing tag on rival ahead!", charges: 1 },
+  net:      { id: "net",      name: "NET Trap",       icon: "🕸️", hint: "Drop sticky chromatin web behind!", charges: 1 },
+  star:     { id: "star",     name: "Complement Star",icon: "🌟", hint: "Invincible! Smash right through RBCs!", charges: 1 }
+};
+
+/* ============================================================================
+ * 2. MATH UTILITIES (Vec3 + Column-Major Mat4 + Normal Mat3)
+ * ============================================================================ */
+const v3 = (x=0, y=0, z=0) => [x, y, z];
+const v3Add = (a, b) => [a[0]+b[0], a[1]+b[1], a[2]+b[2]];
+const v3Sub = (a, b) => [a[0]-b[0], a[1]-b[1], a[2]-b[2]];
+const v3Scale = (a, s) => [a[0]*s, a[1]*s, a[2]*s];
+const v3Dot = (a, b) => a[0]*b[0] + a[1]*b[1] + a[2]*b[2];
+const v3Cross = (a, b) => [
+  a[1]*b[2] - a[2]*b[1],
+  a[2]*b[0] - a[0]*b[2],
+  a[0]*b[1] - a[1]*b[0]
+];
+const v3Len = (a) => Math.hypot(a[0], a[1], a[2]);
+const v3Norm = (a) => {
+  const l = Math.hypot(a[0], a[1], a[2]) || 1;
+  return [a[0]/l, a[1]/l, a[2]/l];
+};
+const v3Lerp = (a, b, t) => [
+  a[0] + (b[0]-a[0])*t,
+  a[1] + (b[1]-a[1])*t,
+  a[2] + (b[2]-a[2])*t
+];
+const clamp = (v, lo, hi) => v < lo ? lo : (v > hi ? hi : v);
+const lerp = (a, b, t) => a + (b - a) * t;
+
+function mat4Perspective(fovy, aspect, near, far) {
+  const f = 1.0 / Math.tan(fovy * 0.5);
+  const nf = 1.0 / (near - far);
+  return new Float32Array([
+    f / aspect, 0, 0, 0,
+    0, f, 0, 0,
+    0, 0, (far + near) * nf, -1,
+    0, 0, 2 * far * near * nf, 0
+  ]);
+}
+
+function mat4LookAt(eye, target, up) {
+  const z = v3Norm(v3Sub(eye, target));
+  const x = v3Norm(v3Cross(up, z));
+  const y = v3Cross(z, x);
+  return new Float32Array([
+    x[0], y[0], z[0], 0,
+    x[1], y[1], z[1], 0,
+    x[2], y[2], z[2], 0,
+    -v3Dot(x, eye), -v3Dot(y, eye), -v3Dot(z, eye), 1
+  ]);
+}
+
+function mat4Mul(a, b) {
+  const o = new Float32Array(16);
+  for (let c = 0; c < 4; c++) {
+    const b0 = b[c*4], b1 = b[c*4+1], b2 = b[c*4+2], b3 = b[c*4+3];
+    o[c*4]   = a[0]*b0 + a[4]*b1 + a[8]*b2  + a[12]*b3;
+    o[c*4+1] = a[1]*b0 + a[5]*b1 + a[9]*b2  + a[13]*b3;
+    o[c*4+2] = a[2]*b0 + a[6]*b1 + a[10]*b2 + a[14]*b3;
+    o[c*4+3] = a[3]*b0 + a[7]*b1 + a[11]*b2 + a[15]*b3;
+  }
+  return o;
+}
+
+function mat4FromBasis(pos, right, up, back, sx=1, sy=1, sz=1) {
+  return new Float32Array([
+    right[0]*sx, right[1]*sx, right[2]*sx, 0,
+    up[0]*sy,    up[1]*sy,    up[2]*sy,    0,
+    back[0]*sz,  back[1]*sz,  back[2]*sz,  0,
+    pos[0],      pos[1],      pos[2],      1
+  ]);
+}
+
+function mat4RotateY(angle) {
+  const c = Math.cos(angle), s = Math.sin(angle);
+  return new Float32Array([
+    c, 0, -s, 0,
+    0, 1,  0, 0,
+    s, 0,  c, 0,
+    0, 0,  0, 1
+  ]);
+}
+
+function mat4RotateX(angle) {
+  const c = Math.cos(angle), s = Math.sin(angle);
+  return new Float32Array([
+    1, 0,  0, 0,
+    0, c,  s, 0,
+    0, -s, c, 0,
+    0, 0,  0, 1
+  ]);
+}
+
+function mat4RotateZ(angle) {
+  const c = Math.cos(angle), s = Math.sin(angle);
+  return new Float32Array([
+    c, s, 0, 0,
+   -s, c, 0, 0,
+    0, 0, 1, 0,
+    0, 0, 0, 1
+  ]);
+}
+
+function mat4Translate(x, y, z) {
+  return new Float32Array([
+    1, 0, 0, 0,
+    0, 1, 0, 0,
+    0, 0, 1, 0,
+    x, y, z, 1
+  ]);
+}
+
+function mat4Scale(sx, sy, sz) {
+  return new Float32Array([
+    sx, 0, 0, 0,
+    0, sy, 0, 0,
+    0, 0, sz, 0,
+    0, 0, 0, 1
+  ]);
+}
+
+function mat3NormalFromMat4(m) {
+  const a00 = m[0], a01 = m[1], a02 = m[2];
+  const a10 = m[4], a11 = m[5], a12 = m[6];
+  const a20 = m[8], a21 = m[9], a22 = m[10];
+  const b01 = a22*a11 - a12*a21;
+  const b11 = -a22*a10 + a12*a20;
+  const b21 = a21*a10 - a11*a20;
+  let det = a00*b01 + a01*b11 + a02*b21;
+  if (!det) det = 1;
+  const id = 1.0 / det;
+  return new Float32Array([
+    b01*id, (-a22*a01 + a02*a21)*id, (a12*a01 - a02*a11)*id,
+    b11*id, (a22*a00 - a02*a20)*id,  (-a12*a00 + a02*a10)*id,
+    b21*id, (-a21*a00 + a01*a20)*id, (a11*a00 - a01*a10)*id
+  ]);
+}
+
+/* ============================================================================
+ * 3. WEB AUDIO SYNTHESIZER (Nintendo-style Arcade SFX)
+ * ============================================================================ */
+class SoundFX {
+  constructor() {
+    this.ctx = null;
+    this.muted = false;
+    this.engineOsc = null;
+    this.engineGain = null;
+    this.driftOsc = null;
+    this.driftGain = null;
+  }
+  init() {
+    if (this.ctx) {
+      if (this.ctx.state === "suspended") this.ctx.resume();
+      return;
+    }
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return;
+    this.ctx = new AC();
+    // Continuous bio-kart engine hum
+    const osc = this.ctx.createOscillator();
+    const filter = this.ctx.createBiquadFilter();
+    const gain = this.ctx.createGain();
+    osc.type = "sawtooth";
+    osc.frequency.value = 62;
+    filter.type = "lowpass";
+    filter.frequency.value = 240;
+    gain.gain.value = 0.0;
+    osc.connect(filter); filter.connect(gain); gain.connect(this.ctx.destination);
+    osc.start();
+    this.engineOsc = osc;
+    this.engineFilter = filter;
+    this.engineGain = gain;
+
+    // Drift sizzle
+    const dosc = this.ctx.createOscillator();
+    const dgain = this.ctx.createGain();
+    dosc.type = "triangle";
+    dosc.frequency.value = 220;
+    dgain.gain.value = 0.0;
+    dosc.connect(dgain); dgain.connect(this.ctx.destination);
+    dosc.start();
+    this.driftOsc = dosc;
+    this.driftGain = dgain;
+  }
+  updateEngine(speedRatio, boosting, drifting, driftLvl, active) {
+    if (!this.ctx || !this.engineGain) return;
+    const now = this.ctx.currentTime;
+    if (this.muted || !active) {
+      this.engineGain.gain.setTargetAtTime(0, now, 0.06);
+      this.driftGain.gain.setTargetAtTime(0, now, 0.06);
+      return;
+    }
+    const freq = 58 + clamp(speedRatio, 0, 1.5) * 95 + (boosting ? 35 : 0);
+    this.engineOsc.frequency.setTargetAtTime(freq, now, 0.05);
+    this.engineFilter.frequency.setTargetAtTime(220 + speedRatio * 420 + (boosting ? 400 : 0), now, 0.05);
+    this.engineGain.gain.setTargetAtTime(0.038 + clamp(speedRatio, 0, 1) * 0.025, now, 0.08);
+
+    if (drifting) {
+      const df = 240 + driftLvl * 140;
+      this.driftOsc.frequency.setTargetAtTime(df, now, 0.05);
+      this.driftGain.gain.setTargetAtTime(0.028, now, 0.05);
+    } else {
+      this.driftGain.gain.setTargetAtTime(0, now, 0.05);
+    }
+  }
+  tone(freq, dur, type="sine", vol=0.14, freqEnd=null, delay=0) {
+    if (this.muted || !this.ctx) return;
+    const now = this.ctx.currentTime + delay;
+    const o = this.ctx.createOscillator();
+    const g = this.ctx.createGain();
+    o.type = type;
+    o.frequency.setValueAtTime(freq, now);
+    if (freqEnd !== null) o.frequency.exponentialRampToValueAtTime(Math.max(20, freqEnd), now + dur);
+    g.gain.setValueAtTime(0.0001, now);
+    g.gain.linearRampToValueAtTime(vol, now + 0.012);
+    g.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+    o.connect(g); g.connect(this.ctx.destination);
+    o.start(now); o.stop(now + dur + 0.02);
+  }
+  playCountdown(go) {
+    if (go) {
+      this.tone(880, 0.42, "triangle", 0.22, 1320);
+      this.tone(1108, 0.42, "sine", 0.14, 1760, 0.03);
+    } else {
+      this.tone(440, 0.22, "triangle", 0.18, 420);
+    }
+  }
+  playBoost(power=1) {
+    this.tone(240 * power, 0.28, "sawtooth", 0.11, 760 * power);
+    this.tone(480, 0.34, "triangle", 0.12, 980, 0.03);
+  }
+  playHop() { this.tone(260, 0.09, "sine", 0.11, 480); }
+  playHitRBC() {
+    this.tone(190, 0.24, "sawtooth", 0.16, 65);
+    this.tone(130, 0.18, "triangle", 0.14, 55, 0.05);
+  }
+  playSmashRBC() {
+    this.tone(520, 0.16, "triangle", 0.16, 960);
+  }
+  playItemTick() { this.tone(680 + Math.random()*280, 0.05, "square", 0.06); }
+  playItemReady() {
+    this.tone(523, 0.10, "triangle", 0.14, null, 0);
+    this.tone(659, 0.10, "triangle", 0.14, null, 0.08);
+    this.tone(784, 0.18, "triangle", 0.16, null, 0.16);
+  }
+  playShoot() { this.tone(920, 0.18, "sawtooth", 0.11, 340); }
+  playLap(isFinal) {
+    const notes = isFinal ? [523, 659, 784, 1046, 1175] : [523, 659, 784, 1046];
+    notes.forEach((n, i) => this.tone(n, 0.14, "triangle", 0.15, null, i * 0.09));
+  }
+  playFinish(won) {
+    const notes = won ? [523, 659, 784, 1046, 784, 1046] : [392, 370, 349, 330];
+    notes.forEach((n, i) => this.tone(n, 0.2, "triangle", 0.16, null, i * 0.12));
+  }
+}
+const sfx = new SoundFX();
+
+/* ============================================================================
+ * 4. 3D VASCULAR SPLINE CIRCUIT
+ * ============================================================================ */
+class VascularTrack {
+  constructor() {
+    // 15 control points forming a thrilling, non-intersecting closed 3D loop
+    // [x, y, z, bankRad, radius, zoneId(0=Aorta,1=Capillary,2=Venous)]
+    this.controlPts = [
+      [   0,   0,    0,  0.00, 14.0, 0], // Start/Finish Straight (heading -Z)
+      [   0,   4,  -88,  0.04, 14.0, 0], // Aortic Climb
+      [  44,  15, -168,  0.22, 14.2, 0], // Aortic Arch East
+      [ 124,  23, -196,  0.18, 14.4, 0], // Aortic Arch Crest
+      [ 196,  11, -148,  0.22, 13.8, 0], // Carotid Dive
+      [ 222,  -8,  -62,  0.08, 13.0, 1], // Capillary Entry (Coral-Gold)
+      [ 174, -18,   20, -0.22, 12.6, 1], // Capillary S-Left
+      [ 206, -24,  112,  0.24, 13.2, 1], // Capillary S-Right
+      [ 152, -18,  196,  0.18, 14.0, 2], // Venous Return (Cerulean-Teal)
+      [  65, -10,  252,  0.14, 14.5, 2], // Venous Sweeper
+      [ -30,  -4,  280,  0.10, 14.5, 2], // Deep Venous Straight
+      [-115,   8,  246,  0.20, 14.0, 2], // Pulmonary Ascent
+      [-146,  16,  172,  0.24, 14.2, 0], // Coronary Bend (Arterial Scarlet returns!)
+      [ -90,  10,  112, -0.14, 13.8, 0], // Final Chicane
+      [ -18,   2,   72, -0.06, 14.0, 0]  // Home Stretch Entry
+    ];
+    this.samples = [];
+    this.totalLength = 0;
+    this.boostPads = [];
+    this.itemBoxGroups = [];
+    this.ramps = [];
+    this.buildSpline(620);
+    this.populateTrackFeatures();
+  }
+
+  catmull(p0, p1, p2, p3, t) {
+    const t2 = t * t, t3 = t2 * t;
+    return 0.5 * (
+      (2 * p1) +
+      (-p0 + p2) * t +
+      (2*p0 - 5*p1 + 4*p2 - p3) * t2 +
+      (-p0 + 3*p1 - 3*p2 + p3) * t3
+    );
+  }
+
+  buildSpline(numSamples) {
+    const pts = this.controlPts;
+    const M = pts.length;
+    // Dense oversampling first for uniform arc-length parameterization
+    const denseN = numSamples * 4;
+    const dense = [];
+    let accLen = 0;
+    for (let i = 0; i < denseN; i++) {
+      const u = (i / denseN) * M;
+      const seg = Math.floor(u) % M;
+      const t = u - Math.floor(u);
+      const p0 = pts[(seg - 1 + M) % M];
+      const p1 = pts[seg];
+      const p2 = pts[(seg + 1) % M];
+      const p3 = pts[(seg + 2) % M];
+      const pos = [
+        this.catmull(p0[0], p1[0], p2[0], p3[0], t),
+        this.catmull(p0[1], p1[1], p2[1], p3[1], t),
+        this.catmull(p0[2], p1[2], p2[2], p3[2], t)
+      ];
+      const bank = this.catmull(p0[3], p1[3], p2[3], p3[3], t);
+      const radius = this.catmull(p0[4], p1[4], p2[4], p3[4], t);
+      // Smooth zone weights
+      const z1 = p1[5], z2 = p2[5];
+      let zoneMix = [0, 0, 0];
+      const st = t * t * (3 - 2 * t);
+      zoneMix[z1] += (1 - st);
+      zoneMix[z2] += st;
+      if (i > 0) accLen += v3Len(v3Sub(pos, dense[i-1].pos));
+      dense.push({ pos, bank, radius, zoneMix, s: accLen });
+    }
+    this.totalLength = accLen + v3Len(v3Sub(dense[0].pos, dense[denseN-1].pos));
+
+    // Resample at uniform arc length
+    this.samples = [];
+    let di = 0;
+    for (let i = 0; i < numSamples; i++) {
+      const targetS = (i / numSamples) * this.totalLength;
+      while (di < denseN - 1 && dense[di + 1].s < targetS) di++;
+      const a = dense[di];
+      const b = dense[(di + 1) % denseN];
+      const bS = (di + 1 < denseN) ? b.s : this.totalLength;
+      const frac = clamp((targetS - a.s) / Math.max(0.0001, bS - a.s), 0, 1);
+      this.samples.push({
+        pos: v3Lerp(a.pos, b.pos, frac),
+        bank: lerp(a.bank, b.bank, frac),
+        radius: lerp(a.radius, b.radius, frac),
+        zoneMix: [
+          lerp(a.zoneMix[0], b.zoneMix[0], frac),
+          lerp(a.zoneMix[1], b.zoneMix[1], frac),
+          lerp(a.zoneMix[2], b.zoneMix[2], frac)
+        ],
+        s: targetS
+      });
+    }
+
+    // Compute smooth stabilized orthonormal frames (T, R, U) and curvature
+    const N = this.samples.length;
+    const worldUp = [0, 1, 0];
+    for (let i = 0; i < N; i++) {
+      const prev = this.samples[(i - 1 + N) % N].pos;
+      const next = this.samples[(i + 1) % N].pos;
+      const T = v3Norm(v3Sub(next, prev));
+      let R0 = v3Norm(v3Cross(T, worldUp));
+      let U0 = v3Norm(v3Cross(R0, T));
+      const cb = Math.cos(this.samples[i].bank);
+      const sb = Math.sin(this.samples[i].bank);
+      const R = v3Norm(v3Add(v3Scale(R0, cb), v3Scale(U0, sb)));
+      const U = v3Norm(v3Cross(R, T));
+      this.samples[i].T = T;
+      this.samples[i].R = R;
+      this.samples[i].U = U;
+    }
+    // Curvature estimate for AI steering anticipation
+    for (let i = 0; i < N; i++) {
+      const prevT = this.samples[(i - 3 + N) % N].T;
+      const nextT = this.samples[(i + 3) % N].T;
+      const dT = v3Sub(nextT, prevT);
+      this.samples[i].curv = v3Dot(dT, this.samples[i].R);
+    }
+
+    // Minimap bounds
+    let minX = 1e9, maxX = -1e9, minZ = 1e9, maxZ = -1e9;
+    for (const sp of this.samples) {
+      if (sp.pos[0] < minX) minX = sp.pos[0];
+      if (sp.pos[0] > maxX) maxX = sp.pos[0];
+      if (sp.pos[2] < minZ) minZ = sp.pos[2];
+      if (sp.pos[2] > maxZ) maxZ = sp.pos[2];
+    }
+    this.bounds = { minX, maxX, minZ, maxZ };
+  }
+
+  wrapS(s) {
+    const L = this.totalLength;
+    return ((s % L) + L) % L;
+  }
+
+  deltaS(fromS, toS) {
+    const L = this.totalLength;
+    let d = ((toS - fromS) % L + L) % L;
+    if (d > L * 0.5) d -= L;
+    return d;
+  }
+
+  sampleAt(s) {
+    const L = this.totalLength;
+    const ws = this.wrapS(s);
+    const f = (ws / L) * this.samples.length;
+    const i0 = Math.floor(f) % this.samples.length;
+    const i1 = (i0 + 1) % this.samples.length;
+    const t = f - Math.floor(f);
+    const a = this.samples[i0], b = this.samples[i1];
+    const T = v3Norm(v3Lerp(a.T, b.T, t));
+    const R = v3Norm(v3Lerp(a.R, b.R, t));
+    const U = v3Norm(v3Cross(R, T));
+    return {
+      pos: v3Lerp(a.pos, b.pos, t),
+      T, R, U,
+      radius: lerp(a.radius, b.radius, t),
+      curv: lerp(a.curv, b.curv, t),
+      zoneMix: [
+        lerp(a.zoneMix[0], b.zoneMix[0], t),
+        lerp(a.zoneMix[1], b.zoneMix[1], t),
+        lerp(a.zoneMix[2], b.zoneMix[2], t)
+      ]
+    };
+  }
+
+  // Convert (s, lat in [-1, 1], h >= 0) to world point + right-handed basis (X=latRight, Y=inwardUp, Z=-T)
+  surfaceFrame(s, lat, h = 0) {
+    const sp = this.sampleAt(s);
+    const phi = -Math.PI * 0.5 + lat * 0.88; // curved floor arc
+    const cp = Math.cos(phi), sphi = Math.sin(phi);
+    const rad = v3Add(v3Scale(sp.R, cp), v3Scale(sp.U, sphi));
+    const up = v3Scale(rad, -1); // points toward tube axis
+    const right = v3Add(v3Scale(sp.R, -sphi), v3Scale(sp.U, cp));
+    const back = v3Scale(sp.T, -1);
+    const pos = v3Add(sp.pos, v3Scale(rad, sp.radius - h));
+    return { pos, right, up, back, forward: sp.T, radius: sp.radius, curv: sp.curv, zoneMix: sp.zoneMix };
+  }
+
+  zoneName(s) {
+    const sp = this.sampleAt(s);
+    const zm = sp.zoneMix;
+    if (zm[1] > 0.5) return "CAPILLARY CANYON";
+    if (zm[2] > 0.5) return "VENOUS RETURN TUNNEL";
+    return "AORTIC ARCHWAY";
+  }
+
+  populateTrackFeatures() {
+    const L = this.totalLength;
+    // Glowing plasma boost pads
+    const boostFracs = [
+      [0.06, 0.0], [0.16, 0.35], [0.27, -0.30], [0.39, 0.15],
+      [0.50, -0.35], [0.62, 0.0], [0.73, 0.32], [0.85, -0.25], [0.94, 0.0]
+    ];
+    this.boostPads = boostFracs.map(([f, lat]) => ({ s: f * L, lat }));
+
+    // Venous Valve Jump Ramps
+    const rampFracs = [[0.21, 0.0], [0.66, 0.0]];
+    this.ramps = rampFracs.map(([f, lat]) => ({ s: f * L, lat, len: 14 }));
+
+    // Rows of 4 floating glowing Cytokine Item Cubes
+    const boxFracs = [0.12, 0.33, 0.56, 0.79];
+    this.itemBoxes = [];
+    for (const f of boxFracs) {
+      for (const lat of [-0.54, -0.18, 0.18, 0.54]) {
+        this.itemBoxes.push({ s: f * L, lat, respawn: 0 });
+      }
+    }
+  }
+}
+
+/* ============================================================================
+ * 5. WEBGL2 ENGINE & PROCEDURAL 3D MESH LIBRARY
+ * ============================================================================ */
+class MeshBuilder {
+  constructor() {
+    this.pos = [];
+    this.norm = [];
+    this.col = [];
+    this.uv = [];
+  }
+  pushTri(a, b, c, na, nb, nc, col, uva=[0,0], uvb=[0,0], uvc=[0,0]) {
+    // Guarantee CCW winding matching outward normal
+    const ab = v3Sub(b, a), ac = v3Sub(c, a);
+    const gn = v3Cross(ab, ac);
+    const an = [na[0]+nb[0]+nc[0], na[1]+nb[1]+nc[1], na[2]+nb[2]+nc[2]];
+    if (v3Dot(gn, an) < 0) {
+      const tb = b; b = c; c = tb;
+      const tnb = nb; nb = nc; nc = tnb;
+      const tuv = uvb; uvb = uvc; uvc = tuv;
+    }
+    this.pos.push(...a, ...b, ...c);
+    this.norm.push(...na, ...nb, ...nc);
+    this.col.push(...col, ...col, ...col);
+    this.uv.push(...uva, ...uvb, ...uvc);
+  }
+  addSphere(cx, cy, cz, rx, ry, rz, segU, segV, col) {
+    for (let i = 0; i < segV; i++) {
+      const t0 = (i / segV) * Math.PI;
+      const t1 = ((i + 1) / segV) * Math.PI;
+      for (let j = 0; j < segU; j++) {
+        const p0 = (j / segU) * Math.PI * 2;
+        const p1 = ((j + 1) / segU) * Math.PI * 2;
+        const pt = (t, p) => {
+          const st = Math.sin(t), ct = Math.cos(t), cp = Math.cos(p), sp = Math.sin(p);
+          const n = v3Norm([st*cp/rx, ct/ry, st*sp/rz]);
+          return { p: [cx + st*cp*rx, cy + ct*ry, cz + st*sp*rz], n };
+        };
+        const v00 = pt(t0, p0), v01 = pt(t0, p1), v10 = pt(t1, p0), v11 = pt(t1, p1);
+        if (i > 0) this.pushTri(v00.p, v01.p, v10.p, v00.n, v01.n, v10.n, col);
+        if (i < segV - 1) this.pushTri(v01.p, v11.p, v10.p, v01.n, v11.n, v10.n, col);
+      }
+    }
+  }
+  addBox(cx, cy, cz, sx, sy, sz, col) {
+    const hx = sx*0.5, hy = sy*0.5, hz = sz*0.5;
+    const faces = [
+      { n:[ 0, 0, 1], v:[[-hx,-hy, hz],[ hx,-hy, hz],[ hx, hy, hz],[-hx, hy, hz]] },
+      { n:[ 0, 0,-1], v:[[ hx,-hy,-hz],[-hx,-hy,-hz],[-hx, hy,-hz],[ hx, hy,-hz]] },
+      { n:[ 1, 0, 0], v:[[ hx,-hy, hz],[ hx,-hy,-hz],[ hx, hy,-hz],[ hx, hy, hz]] },
+      { n:[-1, 0, 0], v:[[-hx,-hy,-hz],[-hx,-hy, hz],[-hx, hy, hz],[-hx, hy,-hz]] },
+      { n:[ 0, 1, 0], v:[[-hx, hy, hz],[ hx, hy, hz],[ hx, hy,-hz],[-hx, hy,-hz]] },
+      { n:[ 0,-1, 0], v:[[-hx,-hy,-hz],[ hx,-hy,-hz],[ hx,-hy, hz],[-hx,-hy, hz]] }
+    ];
+    for (const f of faces) {
+      const p = f.v.map(q => [cx+q[0], cy+q[1], cz+q[2]]);
+      this.pushTri(p[0], p[1], p[2], f.n, f.n, f.n, col);
+      this.pushTri(p[0], p[2], p[3], f.n, f.n, f.n, col);
+    }
+  }
+  // Cylinder along an arbitrary axis from A to B
+  addCylinderAB(a, b, rA, rB, segs, col, cap=true) {
+    const dir = v3Sub(b, a);
+    const len = v3Len(dir);
+    if (len < 1e-5) return;
+    const axis = v3Scale(dir, 1/len);
+    const ref = Math.abs(axis[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0];
+    const u = v3Norm(v3Cross(axis, ref));
+    const v = v3Cross(axis, u);
+    const ring = (center, r) => {
+      const arr = [];
+      for (let i = 0; i <= segs; i++) {
+        const ang = (i / segs) * Math.PI * 2;
+        const ca = Math.cos(ang), sa = Math.sin(ang);
+        const n = v3Add(v3Scale(u, ca), v3Scale(v, sa));
+        arr.push({ p: v3Add(center, v3Scale(n, r)), n });
+      }
+      return arr;
+    };
+    const ra = ring(a, rA), rb = ring(b, rB);
+    for (let i = 0; i < segs; i++) {
+      this.pushTri(ra[i].p, ra[i+1].p, rb[i].p, ra[i].n, ra[i+1].n, rb[i].n, col);
+      this.pushTri(ra[i+1].p, rb[i+1].p, rb[i].p, ra[i+1].n, rb[i+1].n, rb[i].n, col);
+    }
+    if (cap) {
+      const na = v3Scale(axis, -1), nb = axis;
+      for (let i = 0; i < segs; i++) {
+        this.pushTri(a, ra[i+1].p, ra[i].p, na, na, na, col);
+        this.pushTri(b, rb[i].p, rb[i+1].p, nb, nb, nb, col);
+      }
+    }
+  }
+  // True Biophysical Biconcave Erythrocyte (Red Blood Cell) using Evans & Fung profile
+  addRBC(radius, segU, segR, col) {
+    const profileY = (r) => {
+      const r2 = r * r;
+      const t = Math.sqrt(Math.max(0, 1 - r2));
+      return 0.5 * t * (0.207 + 2.003 * r2 - 1.123 * r2 * r2) * radius * 0.95;
+    };
+    const buildHalf = (sign) => {
+      for (let i = 0; i < segR; i++) {
+        const r0 = i / segR;
+        const r1 = (i + 1) / segR;
+        const y0 = sign * profileY(r0);
+        const y1 = sign * profileY(r1);
+        const eps = 0.012;
+        const dy0 = sign * (profileY(Math.min(0.999, r0+eps)) - profileY(Math.max(0, r0-eps))) / (2*eps*radius);
+        const dy1 = sign * (profileY(Math.min(0.999, r1+eps)) - profileY(Math.max(0, r1-eps))) / (2*eps*radius);
+        for (let j = 0; j < segU; j++) {
+          const a0 = (j / segU) * Math.PI * 2;
+          const a1 = ((j + 1) / segU) * Math.PI * 2;
+          const pt = (r, y, dy, a) => {
+            const ca = Math.cos(a), sa = Math.sin(a);
+            const p = [r * radius * ca, y, r * radius * sa];
+            let n;
+            if (r > 0.985) n = [ca, 0, sa];
+            else n = v3Norm([-dy * ca * sign, sign, -dy * sa * sign]);
+            // Dimple shading variation (darker in center dimple, bright ruby rim!)
+            return { p, n };
+          };
+          const v00 = pt(r0, y0, dy0, a0), v01 = pt(r0, y0, dy0, a1);
+          const v10 = pt(r1, y1, dy1, a0), v11 = pt(r1, y1, dy1, a1);
+          // Rich dark burgundy in the concave dimple, bright glossy ruby on the plump rim
+          const rimFactor = clamp((r0 + r1) * 0.60, 0.0, 1.0);
+          const c = [
+            col[0] * (0.42 + 0.72 * rimFactor),
+            col[1] * (0.28 + 0.95 * rimFactor),
+            col[2] * (0.30 + 0.90 * rimFactor)
+          ];
+          if (i > 0) this.pushTri(v00.p, v01.p, v10.p, v00.n, v01.n, v10.n, c);
+          this.pushTri(v01.p, v11.p, v10.p, v01.n, v11.n, v10.n, c);
+        }
+      }
+    };
+    buildHalf(1);
+    buildHalf(-1);
+  }
+  // Y-shaped Antibody structure
+  addYAntibody(ox, oy, oz, scale, col, tiltX=0, tiltZ=0) {
+    const rot = (p) => {
+      let [x, y, z] = [p[0]*scale, p[1]*scale, p[2]*scale];
+      const cx = Math.cos(tiltX), sx = Math.sin(tiltX);
+      [y, z] = [y*cx - z*sx, y*sx + z*cx];
+      const cz = Math.cos(tiltZ), sz = Math.sin(tiltZ);
+      [x, y] = [x*cz - y*sz, x*sz + y*cz];
+      return [ox + x, oy + y, oz + z];
+    };
+    const r = 0.08 * scale;
+    this.addCylinderAB(rot([0, 0, 0]), rot([0, 0.42, 0]), r, r, 6, col);
+    this.addCylinderAB(rot([0, 0.40, 0]), rot([-0.32, 0.78, 0]), r*0.9, r*0.85, 6, col);
+    this.addCylinderAB(rot([0, 0.40, 0]), rot([ 0.32, 0.78, 0]), r*0.9, r*0.85, 6, col);
+  }
+  upload(gl) {
+    const vao = gl.createVertexArray();
+    gl.bindVertexArray(vao);
+    const makeBuf = (arr, loc, size) => {
+      const b = gl.createBuffer();
+      gl.bindBuffer(gl.ARRAY_BUFFER, b);
+      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(arr), gl.STATIC_DRAW);
+      gl.enableVertexAttribArray(loc);
+      gl.vertexAttribPointer(loc, size, gl.FLOAT, false, 0, 0);
+    };
+    makeBuf(this.pos, 0, 3);
+    makeBuf(this.norm, 1, 3);
+    makeBuf(this.col, 2, 3);
+    makeBuf(this.uv, 3, 2);
+    gl.bindVertexArray(null);
+    return { vao, count: this.pos.length / 3 };
+  }
+}
+
+/* ---- Build Shaders ---- */
+const COMMON_VS = `#version 300 es
+precision highp float;
+layout(location=0) in vec3 aPos;
+layout(location=1) in vec3 aNorm;
+layout(location=2) in vec3 aCol;
+layout(location=3) in vec2 aUv;
+
+uniform mat4 uProj;
+uniform mat4 uView;
+uniform mat4 uModel;
+uniform mat3 uNormMat;
+
+out vec3 vWorldPos;
+out vec3 vNorm;
+out vec3 vCol;
+out vec2 vUv;
+
+void main() {
+  vec4 wp = uModel * vec4(aPos, 1.0);
+  vWorldPos = wp.xyz;
+  vNorm = normalize(uNormMat * aNorm);
+  vCol = aCol;
+  vUv = aUv;
+  gl_Position = uProj * uView * wp;
+}`;
+
+// Glossy Mario-Kart Biological Object Shader (Half-Lambert + Specular + Rim Glow + Depth Fog)
+const OBJ_FS = `#version 300 es
+precision highp float;
+in vec3 vWorldPos;
+in vec3 vNorm;
+in vec3 vCol;
+in vec2 vUv;
+
+uniform vec3 uCamPos;
+uniform vec3 uTint;
+uniform vec3 uEmissive;
+uniform float uAlpha;
+uniform float uSpecPower;
+uniform float uRimStrength;
+uniform vec3 uFogColor;
+uniform float uTime;
+
+out vec4 outColor;
+
+void main() {
+  vec3 N = normalize(vNorm);
+  vec3 V = normalize(uCamPos - vWorldPos);
+  vec3 L1 = normalize(vec3(0.35, 0.88, 0.32));
+  vec3 L2 = normalize(vec3(-0.6, 0.3, -0.7));
+
+  float diff1 = dot(N, L1) * 0.5 + 0.5;
+  diff1 = diff1 * diff1 * 0.88 + 0.20;
+  float diff2 = max(dot(N, L2), 0.0) * 0.35;
+
+  vec3 H = normalize(L1 + V);
+  float spec = pow(max(dot(N, H), 0.0), uSpecPower) * 0.65;
+
+  float fresnel = pow(1.0 - max(dot(N, V), 0.0), 2.4);
+
+  vec3 base = vCol * uTint;
+  vec3 lit = base * (diff1 + diff2) + vec3(1.0, 0.96, 0.92) * spec;
+  lit += mix(base, vec3(1.0, 0.94, 0.88), 0.25) * fresnel * uRimStrength;
+  lit += uEmissive;
+
+  float dist = length(uCamPos - vWorldPos);
+  float fog = clamp((dist - 55.0) / 185.0, 0.0, 0.86);
+  vec3 finalCol = mix(lit, uFogColor, fog);
+
+  outColor = vec4(finalCol, uAlpha);
+}`;
+
+// Procedural Organic Blood Vessel Tunnel Shader (Endothelial Cells + Heartbeat Pulse + Racing Lane Guides + Start Checkers!)
+const TUNNEL_VS = `#version 300 es
+precision highp float;
+layout(location=0) in vec3 aPos;
+layout(location=1) in vec3 aNorm;
+layout(location=2) in vec3 aZone;
+layout(location=3) in vec2 aUv; // x = s, y = angle (-PI .. PI)
+
+uniform mat4 uProj;
+uniform mat4 uView;
+uniform float uTime;
+
+out vec3 vWorldPos;
+out vec3 vNorm;
+out vec3 vZone;
+out vec2 vUv;
+out float vPulse;
+
+void main() {
+  // Traveling systolic heartbeat wave along vessel length s
+  float wave = sin(aUv.x * 0.055 - uTime * 4.4);
+  float pulse = pow(max(wave, 0.0), 4.0);
+  vec3 displaced = aPos - aNorm * (pulse * 0.38); // slight outward expansion on heartbeat
+  vWorldPos = displaced;
+  vNorm = normalize(aNorm);
+  vZone = aZone;
+  vUv = aUv;
+  vPulse = pulse;
+  gl_Position = uProj * uView * vec4(displaced, 1.0);
+}`;
+
+const TUNNEL_FS = `#version 300 es
+precision highp float;
+in vec3 vWorldPos;
+in vec3 vNorm;
+in vec3 vZone;
+in vec2 vUv;
+in float vPulse;
+
+uniform vec3 uCamPos;
+uniform float uTime;
+uniform float uTrackLen;
+uniform vec3 uFogColor;
+
+out vec4 outColor;
+
+void main() {
+  float s = vUv.x;
+  float phi = vUv.y; // -PI/2 is bottom center of road
+
+  // Zone base tissue colors: Arterial Scarlet, Capillary Coral-Amber, Venous Cerulean-Teal
+  vec3 cArtery   = vec3(0.76, 0.14, 0.22);
+  vec3 cCapillary = vec3(0.84, 0.34, 0.20);
+  vec3 cVenous   = vec3(0.14, 0.42, 0.58);
+  vec3 baseWall = cArtery * vZone.x + cCapillary * vZone.y + cVenous * vZone.z;
+
+  // Endothelial cellular cobblestone pattern + longitudinal muscle ridges
+  float cellA = sin(s * 0.55 + sin(phi * 7.0) * 0.8) * sin(phi * 14.0 + cos(s * 0.25) * 0.6);
+  float ribs = 0.5 + 0.5 * sin(s * 0.42);
+  float ridgeHighlight = smoothstep(0.65, 1.0, ribs) * 0.16;
+
+  // Signed lateral offset from bottom center (-PI/2)
+  float dPhi = phi + 1.5707963;
+  // Normalize dPhi to [-PI, PI]
+  dPhi = mod(dPhi + 3.14159265, 6.2831853) - 3.14159265;
+  float absLat = abs(dPhi);
+
+  // Subtle brighter plasma-peach racing roadway floor along bottom arc (|dPhi| < 0.84)
+  // High contrast against deep ruby-red Red Blood Cells!
+  float roadMask = 1.0 - smoothstep(0.80, 0.94, absLat);
+  vec3 roadSurface = mix(baseWall * 0.95 + vec3(0.28, 0.24, 0.20), vec3(0.92, 0.68, 0.62) * vZone.x + vec3(0.95, 0.78, 0.60) * vZone.y + vec3(0.56, 0.80, 0.88) * vZone.z, 0.58);
+  vec3 roadTint = mix(roadSurface, baseWall * 0.78, 1.0 - roadMask);
+
+  // Crisp Mario Kart-style curb / endothelial border stripes at |dPhi| ≈ 0.88
+  float curbBand = smoothstep(0.80, 0.84, absLat) * (1.0 - smoothstep(0.95, 1.00, absLat));
+  float curbCheck = step(0.0, sin(s * 0.95));
+  vec3 curbColor = mix(vec3(1.0, 0.95, 0.88), vec3(1.0, 0.56, 0.16), curbCheck);
+
+  // Center dashed flow guide line
+  float centerBand = 1.0 - smoothstep(0.025, 0.045, absLat);
+  float centerDash = smoothstep(0.2, 0.4, sin(s * 0.65 - uTime * 2.5));
+  vec3 col = roadTint;
+  col += vec3(0.08, 0.05, 0.04) * cellA * 0.5 + vec3(0.11, 0.07, 0.06) * ridgeHighlight;
+  col = mix(col, vec3(1.0, 0.96, 0.82), centerBand * centerDash * 0.42);
+  col = mix(col, curbColor, curbBand * 0.86);
+
+  // Upper ceiling bio-luminescent skylight strips (makes the tunnel bright & readable!)
+  float ceilMask = smoothstep(1.9, 2.8, absLat);
+  col += vec3(0.26, 0.14, 0.16) * ceilMask * (0.65 + 0.35 * sin(s * 0.25 - uTime * 2.0));
+
+  // Start / Finish Checkered Line at s near 0 or uTrackLen
+  float sDist = min(s, uTrackLen - s);
+  if (sDist < 4.5 && absLat < 0.95) {
+    float cx = floor(dPhi * 9.0);
+    float cs = floor(s * 0.55);
+    float chk = mod(cx + cs, 2.0);
+    vec3 chkCol = mix(vec3(0.12, 0.06, 0.08), vec3(1.0, 0.98, 0.94), chk);
+    col = mix(col, chkCol, 0.92);
+  }
+
+  // Heartbeat systolic glow
+  col += vec3(0.28, 0.10, 0.07) * vPulse;
+
+  // Lighting + Subsurface Glow
+  vec3 N = normalize(vNorm);
+  vec3 V = normalize(uCamPos - vWorldPos);
+  float ndv = max(dot(N, V), 0.0);
+  float fresnel = pow(1.0 - ndv, 2.0);
+  float wrapLight = 0.62 + 0.38 * max(N.y * 0.5 + 0.5, 0.2);
+
+  vec3 lit = col * wrapLight + vec3(1.0, 0.58, 0.48) * fresnel * 0.22;
+
+  float dist = length(uCamPos - vWorldPos);
+  float fog = clamp((dist - 48.0) / 178.0, 0.0, 0.90);
+  outColor = vec4(mix(lit, uFogColor, fog), 1.0);
+}`;
+
+function compileShader(gl, type, src) {
+  const sh = gl.createShader(type);
+  gl.shaderSource(sh, src);
+  gl.compileShader(sh);
+  if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) {
+    throw new Error("Shader compile error: " + gl.getShaderInfoLog(sh));
+  }
+  return sh;
+}
+function createProgram(gl, vsSrc, fsSrc) {
+  const p = gl.createProgram();
+  gl.attachShader(p, compileShader(gl, gl.VERTEX_SHADER, vsSrc));
+  gl.attachShader(p, compileShader(gl, gl.FRAGMENT_SHADER, fsSrc));
+  gl.linkProgram(p);
+  if (!gl.getProgramParameter(p, gl.LINK_STATUS)) {
+    throw new Error("Program link error: " + gl.getProgramInfoLog(p));
+  }
+  return p;
+}
+
+/* ---- Build All Procedural 3D Assets ---- */
+function buildTunnelMesh(gl, track) {
+  const N = track.samples.length;
+  const segs = 28;
+  const pos = [], norm = [], zone = [], uv = [];
+  const pushV = (p, n, z, s, phi) => {
+    pos.push(p[0], p[1], p[2]);
+    norm.push(n[0], n[1], n[2]);
+    zone.push(z[0], z[1], z[2]);
+    uv.push(s, phi);
+  };
+  const ringPts = (idx) => {
+    const sp = track.samples[idx % N];
+    const sVal = (idx === N) ? track.totalLength : sp.s;
+    const arr = [];
+    for (let j = 0; j <= segs; j++) {
+      const phi = -Math.PI + (j / segs) * Math.PI * 2;
+      const cp = Math.cos(phi), sphi = Math.sin(phi);
+      const rad = v3Add(v3Scale(sp.R, cp), v3Scale(sp.U, sphi));
+      // Subtle organic wall undulation away from road floor
+      const dPhi = Math.abs(((phi + Math.PI*0.5 + Math.PI) % (Math.PI*2) + Math.PI*2) % (Math.PI*2) - Math.PI);
+      const bump = dPhi > 0.95 ? Math.sin(sVal * 0.25 + phi * 5.0) * 0.35 : 0;
+      const p = v3Add(sp.pos, v3Scale(rad, sp.radius + bump));
+      const n = v3Scale(rad, -1); // inward normal
+      arr.push({ p, n, z: sp.zoneMix, s: sVal, phi });
+    }
+    return arr;
+  };
+  let prev = ringPts(0);
+  for (let i = 1; i <= N; i++) {
+    const curr = ringPts(i);
+    for (let j = 0; j < segs; j++) {
+      const a = prev[j], b = prev[j+1], c = curr[j], d = curr[j+1];
+      // Inward facing triangles
+      pushV(a.p, a.n, a.z, a.s, a.phi);
+      pushV(c.p, c.n, c.z, c.s, c.phi);
+      pushV(b.p, b.n, b.z, b.s, b.phi);
+
+      pushV(b.p, b.n, b.z, b.s, b.phi);
+      pushV(c.p, c.n, c.z, c.s, c.phi);
+      pushV(d.p, d.n, d.z, d.s, d.phi);
+    }
+    prev = curr;
+  }
+  const vao = gl.createVertexArray();
+  gl.bindVertexArray(vao);
+  const mk = (arr, loc, sz) => {
+    const b = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, b);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(arr), gl.STATIC_DRAW);
+    gl.enableVertexAttribArray(loc);
+    gl.vertexAttribPointer(loc, sz, gl.FLOAT, false, 0, 0);
+  };
+  mk(pos, 0, 3);
+  mk(norm, 1, 3);
+  mk(zone, 2, 3);
+  mk(uv, 3, 2);
+  gl.bindVertexArray(null);
+  return { vao, count: pos.length / 3 };
+}
+
+function buildRacerMeshes(gl, def) {
+  // 1. Opaque inner anatomy + kart chassis
+  const opaque = new MeshBuilder();
+  const kc = def.kartColor;
+  const tc = def.trimColor;
+  const nc = def.nucleusColor;
+  const dark = [0.16, 0.14, 0.18];
+  const rim = [0.95, 0.96, 1.0];
+
+  const isHeavy = def.id === "macrophage";
+  const wScale = isHeavy ? 1.24 : (def.id === "tcell" ? 0.94 : 1.0);
+
+  // Sleek Mario Kart-style Bio-Kart hull (forward is -Z)
+  opaque.addBox(0, 0.56, 0.1, 1.75*wScale, 0.44, 2.75*wScale, kc);
+  // Tapered front nose cone
+  opaque.addBox(0, 0.52, -1.52*wScale, 1.15*wScale, 0.34, 0.85, tc);
+  opaque.addSphere(0, 0.54, -1.85*wScale, 0.58*wScale, 0.24, 0.36, 10, 8, kc);
+  // Side bumper pods
+  opaque.addBox(-0.98*wScale, 0.46, 0.15, 0.36, 0.34, 1.85*wScale, tc);
+  opaque.addBox( 0.98*wScale, 0.46, 0.15, 0.36, 0.34, 1.85*wScale, tc);
+  // Rear spoiler / bio-wing
+  opaque.addBox(0, 1.15, 1.38*wScale, 1.85*wScale, 0.12, 0.42, tc);
+  opaque.addBox(-0.68*wScale, 0.90, 1.34*wScale, 0.14, 0.52, 0.30, kc);
+  opaque.addBox( 0.68*wScale, 0.90, 1.34*wScale, 0.14, 0.52, 0.30, kc);
+  // Twin exhaust plasma nozzles at rear (+Z)
+  opaque.addCylinderAB([-0.46*wScale, 0.65, 1.32*wScale], [-0.52*wScale, 0.78, 1.85*wScale], 0.19, 0.24, 10, [0.32, 0.35, 0.42]);
+  opaque.addCylinderAB([ 0.46*wScale, 0.65, 1.32*wScale], [ 0.52*wScale, 0.78, 1.85*wScale], 0.19, 0.24, 10, [0.32, 0.35, 0.42]);
+  // Inner exhaust glow rings
+  opaque.addSphere(-0.52*wScale, 0.78, 1.86*wScale, 0.15, 0.15, 0.08, 8, 6, [1.0, 0.85, 0.35]);
+  opaque.addSphere( 0.52*wScale, 0.78, 1.86*wScale, 0.15, 0.15, 0.08, 8, 6, [1.0, 0.85, 0.35]);
+
+  // 4 chunky Mario Kart wheels (tires + bright hubs)
+  const wheelPos = [
+    [-1.12*wScale, 0.42, -1.02*wScale],
+    [ 1.12*wScale, 0.42, -1.02*wScale],
+    [-1.18*wScale, 0.48,  0.98*wScale],
+    [ 1.18*wScale, 0.48,  0.98*wScale]
+  ];
+  wheelPos.forEach(([wx, wy, wz], idx) => {
+    const r = idx < 2 ? 0.40 : 0.48;
+    const th = idx < 2 ? 0.32 : 0.40;
+    const sgn = wx < 0 ? -1 : 1;
+    opaque.addCylinderAB([wx - sgn*th*0.5, wy, wz], [wx + sgn*th*0.5, wy, wz], r, r, 14, dark);
+    opaque.addCylinderAB([wx - sgn*(th*0.52), wy, wz], [wx + sgn*(th*0.52), wy, wz], r*0.52, r*0.52, 10, rim);
+  });
+
+  // ---- Immune Cell Driver Anatomy (distinct silhouettes!) ----
+  const cy = 1.62;
+  const cRad = isHeavy ? 1.05 : 0.86;
+
+  // Racing Goggles / Expressive Visor on front (-Z)
+  opaque.addBox(0, cy + 0.12, -(cRad*0.86), 0.92, 0.28, 0.26, [0.10, 0.14, 0.24]);
+  opaque.addBox(-0.22, cy + 0.12, -(cRad*0.97), 0.28, 0.16, 0.08, [0.55, 0.96, 1.0]);
+  opaque.addBox( 0.22, cy + 0.12, -(cRad*0.97), 0.28, 0.16, 0.08, [0.55, 0.96, 1.0]);
+
+  if (def.id === "neutrophil") {
+    // Iconic 3-lobed (polymorphonuclear) nucleus visible inside translucent membrane!
+    opaque.addSphere(-0.34, cy + 0.06,  0.12, 0.28, 0.30, 0.26, 10, 8, nc);
+    opaque.addSphere( 0.34, cy + 0.08,  0.10, 0.27, 0.29, 0.25, 10, 8, nc);
+    opaque.addSphere( 0.00, cy + 0.26, -0.14, 0.25, 0.24, 0.24, 10, 8, nc);
+    opaque.addCylinderAB([-0.30, cy+0.08, 0.10], [0.0, cy+0.24, -0.10], 0.07, 0.07, 6, nc);
+    opaque.addCylinderAB([ 0.30, cy+0.08, 0.10], [0.0, cy+0.24, -0.10], 0.07, 0.07, 6, nc);
+    // Azurophilic enzyme granules dotted inside
+    const grans = [[-0.45,-0.25,0.22],[0.42,-0.22,0.28],[0.15,-0.32,-0.26],[-0.25,0.42,0.25],[0.28,0.40,0.20],[0.0,-0.20,0.45]];
+    for (const g of grans) opaque.addSphere(g[0], cy+g[1], g[2], 0.10, 0.10, 0.10, 7, 5, [0.95, 0.45, 0.72]);
+  } else if (def.id === "tcell") {
+    // Huge dense round lymphocyte nucleus + spiky golden-cyan TCR surface receptors
+    opaque.addSphere(0, cy, 0.04, 0.56, 0.56, 0.54, 12, 10, nc);
+    const dirs = [
+      [0, 1, 0], [0.7, 0.7, 0], [-0.7, 0.7, 0], [0, 0.72, 0.7],
+      [0.85, 0.2, 0.45], [-0.85, 0.2, 0.45], [0.6, 0.55, -0.5], [-0.6, 0.55, -0.5],
+      [0.42, 0.85, 0.32], [-0.42, 0.85, 0.32]
+    ];
+    for (const d of dirs) {
+      const dn = v3Norm(d);
+      const baseP = [dn[0]*cRad*0.92, cy + dn[1]*cRad*0.92, dn[2]*cRad*0.92];
+      const tipP  = [dn[0]*(cRad+0.36), cy + dn[1]*(cRad+0.36), dn[2]*(cRad+0.36)];
+      opaque.addCylinderAB(baseP, tipP, 0.055, 0.085, 6, tc);
+      opaque.addSphere(tipP[0], tipP[1], tipP[2], 0.095, 0.095, 0.095, 6, 5, [1.0, 0.98, 0.65]);
+    }
+  } else if (def.id === "macrophage") {
+    // Kidney-shaped nucleus + big expressive pseudopod lobes extending outward
+    opaque.addSphere(-0.22, cy + 0.05, 0.12, 0.40, 0.36, 0.34, 10, 8, nc);
+    opaque.addSphere( 0.24, cy + 0.02, 0.18, 0.38, 0.34, 0.32, 10, 8, nc);
+    // Chunky waving pseudopod arms (iconic macrophage silhouette!)
+    const pods = [
+      [[-0.85, cy+0.15, 0.0], [-1.42, cy+0.48, -0.18], 0.28],
+      [[ 0.85, cy+0.15, 0.0], [ 1.42, cy+0.48, -0.18], 0.28],
+      [[-0.65, cy+0.45, 0.45], [-1.05, cy+0.92, 0.72], 0.24],
+      [[ 0.65, cy+0.45, 0.45], [ 1.05, cy+0.92, 0.72], 0.24],
+      [[ 0.00, cy+0.68, 0.35], [ 0.00, cy+1.18, 0.60], 0.24]
+    ];
+    for (const [p0, p1, r] of pods) {
+      opaque.addCylinderAB(p0, p1, r, r*0.72, 8, def.bodyColor);
+      opaque.addSphere(p1[0], p1[1], p1[2], r*0.85, r*0.85, r*0.85, 8, 6, def.bodyColor);
+    }
+  } else if (def.id === "bcell") {
+    // Round B-cell nucleus + unmistakable 3D Y-shaped surface Antibodies (IgM/IgD)!
+    opaque.addSphere(0, cy, 0.05, 0.52, 0.52, 0.50, 12, 10, nc);
+    // Crown of Y-shaped antibodies
+    opaque.addYAntibody( 0.00, cy + cRad*0.86,  0.05, 0.68, tc,  0.05,  0.0);
+    opaque.addYAntibody(-0.62, cy + cRad*0.58,  0.15, 0.62, tc,  0.12,  0.55);
+    opaque.addYAntibody( 0.62, cy + cRad*0.58,  0.15, 0.62, tc,  0.12, -0.55);
+    opaque.addYAntibody(-0.76, cy + 0.08,       0.35, 0.55, [1.0, 0.96, 0.75], 0.35, 0.95);
+    opaque.addYAntibody( 0.76, cy + 0.08,       0.35, 0.55, [1.0, 0.96, 0.75], 0.35,-0.95);
+    opaque.addYAntibody( 0.00, cy + cRad*0.55,  0.65, 0.58, [1.0, 0.96, 0.75], -0.65, 0.0);
+  }
+
+  // 2. Translucent outer cell membrane (lets you see the nucleus & granules inside!)
+  const membrane = new MeshBuilder();
+  membrane.addSphere(0, cy, 0, cRad, cRad * (isHeavy ? 0.92 : 0.98), cRad, 18, 14, def.bodyColor);
+
+  return {
+    opaque: opaque.upload(gl),
+    membrane: membrane.upload(gl),
+    membraneAlpha: def.id === "neutrophil" ? 0.52 : (def.id === "macrophage" ? 0.68 : 0.62)
+  };
+}
+
+function buildSharedMeshes(gl) {
+  // Red Blood Cell (true biconcave disc!)
+  const rbcB = new MeshBuilder();
+  rbcB.addRBC(1.85, 22, 10, [0.86, 0.04, 0.08]);
+
+  // Stacked Rouleaux (2 RBCs fused for heavy obstacles)
+  const stackB = new MeshBuilder();
+  stackB.addRBC(1.70, 18, 8, [0.92, 0.10, 0.15]);
+
+  // Floating Bio-Item Box (glowing golden-cyan octahedron crystal)
+  const itemB = new MeshBuilder();
+  const s = 1.05;
+  const top = [0, s*1.25, 0], bot = [0, -s*1.25, 0];
+  const ring = [[s,0,0],[0,0,s],[-s,0,0],[0,0,-s]];
+  for (let i = 0; i < 4; i++) {
+    const a = ring[i], b = ring[(i+1)%4];
+    const n1 = v3Norm(v3Cross(v3Sub(b, top), v3Sub(a, top)));
+    const n2 = v3Norm(v3Cross(v3Sub(a, bot), v3Sub(b, bot)));
+    const col = i % 2 === 0 ? [1.0, 0.88, 0.25] : [0.25, 0.95, 1.0];
+    itemB.pushTri(top, b, a, n1, n1, n1, col);
+    itemB.pushTri(bot, a, b, n2, n2, n2, col);
+  }
+
+  // Boost Chevron Pad
+  const boostB = new MeshBuilder();
+  for (let k = -1; k <= 1; k++) {
+    const z0 = k * 2.1;
+    const col = k === 0 ? [0.28, 1.0, 0.96] : [1.0, 0.86, 0.22];
+    // Left arm & right arm of chevron pointing -Z
+    boostB.addBox(-0.85, 0.08, z0, 1.8, 0.12, 0.55, col);
+    boostB.addBox( 0.85, 0.08, z0, 1.8, 0.12, 0.55, col);
+    boostB.addBox( 0.00, 0.10, z0 - 0.45, 0.8, 0.12, 0.75, [1.0, 1.0, 0.92]);
+  }
+
+  // Valve Jump Ramp
+  const rampB = new MeshBuilder();
+  const rw = 4.2, rl = 6.5, rh = 1.65;
+  const rCol = [1.0, 0.76, 0.28];
+  const rCol2 = [0.22, 0.95, 0.90];
+  // Sloped top surface (from z=+rl to z=-rl rising to rh)
+  const p0=[-rw,0,rl], p1=[rw,0,rl], p2=[rw,rh,-rl], p3=[-rw,rh,-rl];
+  const rn = v3Norm([0, rl*2, rh]);
+  rampB.pushTri(p0, p1, p2, rn, rn, rn, rCol);
+  rampB.pushTri(p0, p2, p3, rn, rn, rn, rCol);
+  // Sides & back
+  rampB.addBox(0, rh*0.5, -rl, rw*2, rh, 0.3, rCol2);
+  rampB.addBox(-rw, rh*0.35, 0, 0.3, rh*0.7, rl*2, rCol2);
+  rampB.addBox( rw, rh*0.35, 0, 0.3, rh*0.7, rl*2, rCol2);
+
+  // Start / Finish Gantry Arch (arches overhead from right curb over ceiling to left curb)
+  const archB = new MeshBuilder();
+  const aSegs = 22;
+  const aRad = 13.3;
+  const aStart = -0.58;
+  const aSpan = Math.PI + 1.16;
+  for (let i = 0; i < aSegs; i++) {
+    const a0 = aStart + (i / aSegs) * aSpan;
+    const a1 = aStart + ((i + 1) / aSegs) * aSpan;
+    const pA = [Math.cos(a0)*aRad, Math.sin(a0)*aRad, 0];
+    const pB = [Math.cos(a1)*aRad, Math.sin(a1)*aRad, 0];
+    const col = i % 2 === 0 ? [1.0, 0.94, 0.85] : [1.0, 0.28, 0.36];
+    archB.addCylinderAB(pA, pB, 0.65, 0.65, 8, col, false);
+  }
+
+  // Homing Y-Antibody Projectile
+  const abB = new MeshBuilder();
+  abB.addYAntibody(0, -0.4, 0, 2.2, [0.25, 0.98, 1.0], 0, 0);
+  abB.addSphere(0, 0.5, 0, 0.42, 0.42, 0.42, 8, 6, [1.0, 0.92, 0.35]);
+
+  // NET Chromatin Web Hazard
+  const netB = new MeshBuilder();
+  for (let i = 0; i < 6; i++) {
+    const ang = (i / 6) * Math.PI;
+    const ca = Math.cos(ang) * 2.1, sa = Math.sin(ang) * 2.1;
+    netB.addCylinderAB([-ca, 0.18, -sa], [ca, 0.18, sa], 0.14, 0.14, 6, [0.76, 0.95, 1.0]);
+  }
+  netB.addSphere(0, 0.28, 0, 0.55, 0.32, 0.55, 8, 6, [0.42, 0.88, 1.0]);
+
+  // Generic Sphere (for particles, platelets, shield aura, flames)
+  const sphB = new MeshBuilder();
+  sphB.addSphere(0, 0, 0, 1, 1, 1, 10, 8, [1, 1, 1]);
+
+  return {
+    rbc: rbcB.upload(gl),
+    itemBox: itemB.upload(gl),
+    boostPad: boostB.upload(gl),
+    ramp: rampB.upload(gl),
+    arch: archB.upload(gl),
+    antibody: abB.upload(gl),
+    net: netB.upload(gl),
+    sphere: sphB.upload(gl)
+  };
+}
+
+/* ============================================================================
+ * 6. GAME ENTITIES & SIMULATION STATE
+ * ============================================================================ */
+const TOTAL_LAPS = 3;
+
+const game = {
+  mode: "menu", // "menu" | "countdown" | "racing" | "finished"
+  selectedIdx: 0,
+  autoGas: false,
+  closeCam: false,
+  time: 0,
+  raceTime: 0,
+  countdownTimer: 0,
+  countdownStage: 3,
+  rocketCharged: false,
+  alertText: "",
+  alertTimer: 0,
+
+  track: new VascularTrack(),
+  racers: [],
+  rbcs: [],
+  projectiles: [],
+  hazards: [],
+  particles: [],
+  platelets: [],
+  camPos: [0, 8, 18],
+  camTarget: [0, 2, -20],
+  camUp: [0, 1, 0],
+  camFov: 64,
+  camShake: 0,
+  damageFlash: 0
+};
+
+const keys = {
+  up: false, down: false, left: false, right: false,
+  drift: false, item: false
+};
+let prevDriftKey = false;
+let prevItemKey = false;
+
+function createRacers(playerIdx) {
+  const L = game.track.totalLength;
+  const gridSlots = [
+    { s: L - 10, lat: -0.32 },
+    { s: L - 16, lat:  0.32 },
+    { s: L - 22, lat: -0.32 },
+    { s: L - 28, lat:  0.32 }
+  ];
+  // Put player in slot 3 (classic Mario Kart starting position or slot 2 so you see rivals ahead!)
+  const order = [];
+  for (let i = 0; i < RACER_DEFS.length; i++) {
+    if (i !== playerIdx) order.push(i);
+  }
+  order.push(playerIdx); // Player starts 4th on grid so all 3 rivals are right in front of you at launch!
+
+  game.racers = order.map((defIdx, slotIdx) => {
+    const def = RACER_DEFS[defIdx];
+    const slot = gridSlots[slotIdx];
+    return {
+      defIdx,
+      def,
+      isPlayer: defIdx === playerIdx,
+      s: slot.s,
+      lat: slot.lat,
+      h: 0,
+      vh: 0,
+      speed: 0,
+      latVel: 0,
+      steerVisual: 0,
+      // Drift state
+      drifting: false,
+      driftDir: 0,
+      driftTime: 0,
+      driftLevel: 0, // 0, 1, 2, 3
+      // Boost & effects
+      boostTimer: 0,
+      boostPower: 0,
+      starTimer: 0,
+      stunTimer: 0,
+      invulnTimer: 0,
+      spinAngle: 0,
+      // Item state
+      item: null,
+      itemCharges: 0,
+      itemSpinTimer: 0,
+      pendingItem: null,
+      // Race progress
+      lap: 0, // crosses s=0 to start lap 1, finishes when lap > TOTAL_LAPS
+      totalProgress: slot.s - L, // negative before start line
+      finished: false,
+      finishTime: 0,
+      lapStartTime: 0,
+      bestLap: Infinity,
+      rbcHits: 0,
+      place: slotIdx + 1,
+      // AI parameters
+      aiTargetLat: slot.lat,
+      aiLaneTimer: 0.5 + Math.random() * 1.5,
+      aiSkill: 0.94 + Math.random() * 0.10,
+      aiItemDelay: 1.5 + Math.random() * 2.0,
+      // World cache for rendering & collisions
+      worldPos: [0, 0, 0]
+    };
+  });
+}
+
+function populateRBCs() {
+  const L = game.track.totalLength;
+  const count = 115;
+  game.rbcs = [];
+  for (let i = 0; i < count; i++) {
+    // Keep start/finish straight clear of initial RBC clutter
+    const frac = 0.032 + (i / count) * 0.935;
+    const baseLat = ((i * 0.6180339) % 1) * 1.54 - 0.77;
+    const isCluster = (i % 8 === 0);
+    game.rbcs.push({
+      s: frac * L,
+      baseLat,
+      lat: baseLat,
+      swayAmp: 0.12 + (i % 4) * 0.05,
+      swayFreq: 0.6 + (i % 5) * 0.22,
+      phase: i * 1.37,
+      speed: 17 + (i % 5) * 2.8,
+      h: 1.15 + (i % 3) * 0.22,
+      scale: isCluster ? 1.24 : (0.98 + (i % 4) * 0.07),
+      rotX: Math.random() * 6.28,
+      rotY: Math.random() * 6.28,
+      rotZ: Math.random() * 6.28,
+      vRotX: (Math.random() - 0.5) * 1.9,
+      vRotY: 1.0 + Math.random() * 1.5,
+      vRotZ: (Math.random() - 0.5) * 1.5,
+      knockTimer: 0,
+      knockLatVel: 0,
+      knockHVel: 0,
+      knockH: 0
+    });
+  }
+}
+
+function populatePlatelets() {
+  const L = game.track.totalLength;
+  game.platelets = [];
+  for (let i = 0; i < 90; i++) {
+    game.platelets.push({
+      s: Math.random() * L,
+      phi: Math.random() * Math.PI * 2,
+      radFrac: 0.35 + Math.random() * 0.52,
+      speed: 24 + Math.random() * 24,
+      size: 0.08 + Math.random() * 0.09,
+      tint: i % 3 === 0 ? [1.0, 0.92, 0.65] : [1.0, 0.80, 0.82]
+    });
+  }
+}
+
+function spawnParticle(pos, vel, col, size, life) {
+  if (game.particles.length > 260) game.particles.shift();
+  game.particles.push({
+    pos: [...pos], vel: [...vel], col: [...col],
+    size, life, maxLife: life
+  });
+}
+
+function showAlert(msg, dur = 1.6) {
+  game.alertText = msg;
+  game.alertTimer = dur;
+  const el = document.getElementById("race-alert");
+  el.textContent = msg;
+  el.classList.add("show");
+}
+
+function rollItemForRacer(r) {
+  // Classic Mario Kart rubber-band item odds based on placement
+  const p = r.place;
+  const roll = Math.random();
+  if (p === 1) {
+    if (roll < 0.48) return ITEMS.net;
+    if (roll < 0.86) return ITEMS.atp;
+    return ITEMS.antibody;
+  } else if (p === 2) {
+    if (roll < 0.38) return ITEMS.antibody;
+    if (roll < 0.76) return ITEMS.atp;
+    if (roll < 0.90) return ITEMS.net;
+    return ITEMS.triple;
+  } else {
+    if (roll < 0.34) return ITEMS.star;
+    if (roll < 0.66) return ITEMS.triple;
+    if (roll < 0.88) return ITEMS.antibody;
+    return ITEMS.atp;
+  }
+}
+
+function useRacerItem(r) {
+  if (!r.item || r.itemSpinTimer > 0) return;
+  const id = r.item.id;
+  if (id === "atp" || id === "triple") {
+    r.boostTimer = Math.max(r.boostTimer, 1.35);
+    r.boostPower = Math.max(r.boostPower, 28);
+    if (r.isPlayer) {
+      sfx.playBoost(1.15);
+      game.camShake = 0.35;
+    }
+    const f = game.track.surfaceFrame(r.s, r.lat, r.h + 1.0);
+    for (let i = 0; i < 14; i++) {
+      spawnParticle(f.pos, v3Add(v3Scale(f.back, 16 + Math.random()*14), [(Math.random()-0.5)*8, Math.random()*6, (Math.random()-0.5)*8]), [1.0, 0.88, 0.25], 0.45, 0.45);
+    }
+  } else if (id === "star") {
+    r.starTimer = 5.6;
+    r.boostTimer = Math.max(r.boostTimer, 5.6);
+    r.boostPower = Math.max(r.boostPower, 18);
+    if (r.isPlayer) {
+      sfx.playBoost(1.4);
+      showAlert("COMPLEMENT STAR!", 1.5);
+    }
+  } else if (id === "antibody") {
+    // Launch homing Y-Antibody projectile targeting racer ahead
+    let target = null;
+    let bestAhead = 1e9;
+    for (const o of game.racers) {
+      if (o === r) continue;
+      const d = game.track.deltaS(r.s, o.s);
+      if (d > 4 && d < bestAhead) { bestAhead = d; target = o; }
+    }
+    game.projectiles.push({
+      owner: r,
+      target,
+      s: game.track.wrapS(r.s + 3.5),
+      lat: r.lat,
+      speed: Math.max(r.speed + 48, 118),
+      life: 6.5,
+      rot: 0
+    });
+    if (r.isPlayer) sfx.playShoot();
+  } else if (id === "net") {
+    game.hazards.push({
+      owner: r,
+      s: game.track.wrapS(r.s - 4.2),
+      lat: r.lat,
+      life: 24.0
+    });
+    if (r.isPlayer) sfx.playHop();
+  }
+
+  r.itemCharges--;
+  if (r.itemCharges <= 0) {
+    r.item = null;
+    r.itemCharges = 0;
+  }
+}
+
+/* ============================================================================
+ * 7. RACE PHYSICS & AI UPDATE
+ * ============================================================================ */
+function startRace() {
+  sfx.init();
+  game.mode = "countdown";
+  game.raceTime = 0;
+  game.countdownTimer = 3.2;
+  game.countdownStage = 4;
+  game.rocketCharged = false;
+  game.projectiles = [];
+  game.hazards = [];
+  game.particles = [];
+  game.track.populateTrackFeatures();
+  createRacers(game.selectedIdx);
+  populateRBCs();
+
+  document.getElementById("menu-overlay").style.display = "none";
+  document.getElementById("finish-overlay").style.display = "none";
+  document.getElementById("hud").style.display = "block";
+  document.getElementById("countdown-overlay").style.display = "flex";
+  updateTrafficLights(0);
+  updateHUD();
+}
+
+function updateTrafficLights(stage) {
+  const b0 = document.getElementById("bulb-0");
+  const b1 = document.getElementById("bulb-1");
+  const b2 = document.getElementById("bulb-2");
+  const txt = document.getElementById("countdown-text");
+  b0.className = "t-bulb"; b1.className = "t-bulb"; b2.className = "t-bulb";
+  if (stage === 3) { b0.classList.add("red"); txt.textContent = "3"; }
+  else if (stage === 2) { b0.classList.add("red"); b1.classList.add("amber"); txt.textContent = "2"; }
+  else if (stage === 1) { b0.classList.add("red"); b1.classList.add("amber"); b2.classList.add("amber"); txt.textContent = "1"; }
+  else if (stage === 0) {
+    b0.classList.add("green"); b1.classList.add("green"); b2.classList.add("green");
+    txt.textContent = "GO!";
+  }
+}
+
+function stepSimulation(dt) {
+  game.time += dt;
+  const track = game.track;
+  const L = track.totalLength;
+
+  if (game.alertTimer > 0) {
+    game.alertTimer -= dt;
+    if (game.alertTimer <= 0) document.getElementById("race-alert").classList.remove("show");
+  }
+  if (game.camShake > 0) game.camShake = Math.max(0, game.camShake - dt * 1.8);
+  if (game.damageFlash > 0) {
+    game.damageFlash = Math.max(0, game.damageFlash - dt * 2.2);
+    document.getElementById("damage-flash").style.opacity = String(game.damageFlash);
+  }
+
+  // Always animate ambient platelets & RBCs even on menu screen for living bloodstream!
+  for (const pl of game.platelets) {
+    pl.s = track.wrapS(pl.s + pl.speed * dt);
+  }
+  for (const rbc of game.rbcs) {
+    rbc.s = track.wrapS(rbc.s + rbc.speed * dt);
+    rbc.rotX += rbc.vRotX * dt;
+    rbc.rotY += rbc.vRotY * dt;
+    rbc.rotZ += rbc.vRotZ * dt;
+    if (rbc.knockTimer > 0) {
+      rbc.knockTimer -= dt;
+      rbc.lat = clamp(rbc.lat + rbc.knockLatVel * dt, -1.15, 1.15);
+      rbc.knockH = Math.max(0, rbc.knockH + rbc.knockHVel * dt);
+      rbc.knockHVel -= 28 * dt;
+      rbc.rotX += 7 * dt;
+    } else {
+      rbc.knockH = lerp(rbc.knockH, 0, Math.min(1, dt * 4));
+      const targetLat = clamp(rbc.baseLat + Math.sin(game.time * rbc.swayFreq + rbc.phase) * rbc.swayAmp, -0.86, 0.86);
+      rbc.lat = lerp(rbc.lat, targetLat, Math.min(1, dt * 3));
+    }
+  }
+
+  // Particles
+  for (let i = game.particles.length - 1; i >= 0; i--) {
+    const p = game.particles[i];
+    p.life -= dt;
+    if (p.life <= 0) { game.particles.splice(i, 1); continue; }
+    p.pos[0] += p.vel[0] * dt;
+    p.pos[1] += p.vel[1] * dt;
+    p.pos[2] += p.vel[2] * dt;
+  }
+
+  // Menu orbit mode
+  if (game.mode === "menu") {
+    sfx.updateEngine(0, false, false, 0, false);
+    const focusRacer = game.racers.find(r => r.defIdx === game.selectedIdx) || game.racers[0];
+    if (focusRacer) {
+      const f = track.surfaceFrame(focusRacer.s, focusRacer.lat, 1.8);
+      const ang = game.time * 0.52;
+      const dist = 10.5;
+      const eye = v3Add(f.pos, v3Add(
+        v3Scale(f.right, Math.sin(ang) * dist),
+        v3Add(v3Scale(f.back, Math.cos(ang) * dist), v3Scale(f.up, 3.6 + Math.sin(ang*1.7)*0.5))
+      ));
+      game.camPos = v3Lerp(game.camPos, eye, Math.min(1, dt * 5));
+      game.camTarget = v3Lerp(game.camTarget, f.pos, Math.min(1, dt * 6));
+      game.camUp = v3Norm(v3Lerp(game.camUp, f.up, Math.min(1, dt * 5)));
+      game.camFov = 58;
+    }
+    return;
+  }
+
+  // Countdown phase
+  if (game.mode === "countdown") {
+    game.countdownTimer -= dt;
+    const sec = Math.ceil(game.countdownTimer);
+    if (sec < game.countdownStage && sec >= 1 && sec <= 3) {
+      game.countdownStage = sec;
+      updateTrafficLights(sec);
+      sfx.playCountdown(false);
+    }
+    // Check Rocket Start timing (holding gas during last 1.3s before GO)
+    const gasHeld = keys.up || game.autoGas;
+    if (game.countdownTimer < 1.35 && game.countdownTimer > 0 && gasHeld) {
+      game.rocketCharged = true;
+    }
+    if (game.countdownTimer <= 0) {
+      game.mode = "racing";
+      updateTrafficLights(0);
+      sfx.playCountdown(true);
+      setTimeout(() => {
+        if (game.mode === "racing") document.getElementById("countdown-overlay").style.display = "none";
+      }, 650);
+      // Apply Rocket Boost if player nailed timing!
+      const player = game.racers.find(r => r.isPlayer);
+      if (player && game.rocketCharged) {
+        player.boostTimer = 1.4;
+        player.boostPower = 26;
+        player.speed = 46;
+        sfx.playBoost(1.25);
+        showAlert("ROCKET START!", 1.4);
+      }
+    }
+    updateCamera(dt);
+    sfx.updateEngine(gasHeld ? 0.35 : 0.05, false, false, 0, true);
+    return;
+  }
+
+  // Racing or Finished (AI keeps driving player cell gently after finish!)
+  if (game.mode === "racing") game.raceTime += dt;
+
+  // Respawn item boxes
+  for (const box of track.itemBoxes) {
+    if (box.respawn > 0) box.respawn = Math.max(0, box.respawn - dt);
+  }
+
+  // Update hazards
+  for (let i = game.hazards.length - 1; i >= 0; i--) {
+    const hz = game.hazards[i];
+    hz.life -= dt;
+    if (hz.life <= 0) { game.hazards.splice(i, 1); continue; }
+    for (const r of game.racers) {
+      if (r === hz.owner && hz.life > 22.8) continue;
+      if (Math.abs(track.deltaS(hz.s, r.s)) < 2.8 && Math.abs(hz.lat - r.lat) < 0.22 && r.h < 1.4) {
+        triggerRacerHit(r, "NET WEB!");
+        game.hazards.splice(i, 1);
+        break;
+      }
+    }
+  }
+
+  // Update homing Antibody projectiles
+  for (let i = game.projectiles.length - 1; i >= 0; i--) {
+    const pr = game.projectiles[i];
+    pr.life -= dt;
+    pr.rot += dt * 10;
+    pr.s = track.wrapS(pr.s + pr.speed * dt);
+    if (pr.target) {
+      const dl = pr.target.lat - pr.lat;
+      pr.lat += clamp(dl, -2.5 * dt, 2.5 * dt);
+    }
+    // Blast RBCs out of the way!
+    for (const rbc of game.rbcs) {
+      if (Math.abs(track.deltaS(pr.s, rbc.s)) < 3.0 && Math.abs(pr.lat - rbc.lat) < 0.24) {
+        rbc.knockTimer = 1.0;
+        rbc.knockLatVel = (rbc.lat >= pr.lat ? 1 : -1) * 1.4;
+        rbc.knockHVel = 12;
+      }
+    }
+    // Hit racer
+    let hit = false;
+    for (const r of game.racers) {
+      if (r === pr.owner) continue;
+      if (Math.abs(track.deltaS(pr.s, r.s)) < 3.2 && Math.abs(pr.lat - r.lat) < 0.25 && r.h < 2.2) {
+        triggerRacerHit(r, "TAGGED BY ANTIBODY!");
+        hit = true;
+        break;
+      }
+    }
+    if (hit || pr.life <= 0) game.projectiles.splice(i, 1);
+  }
+
+  // Find leader progress for gentle Mario Kart pacing
+  let leaderProg = -1e9;
+  for (const r of game.racers) if (r.totalProgress > leaderProg) leaderProg = r.totalProgress;
+
+  // Update each racer
+  for (const r of game.racers) {
+    updateRacer(r, dt, leaderProg);
+  }
+
+  // Racer-to-racer gentle Mario Kart bumping
+  for (let i = 0; i < game.racers.length; i++) {
+    for (let j = i + 1; j < game.racers.length; j++) {
+      const a = game.racers[i], b = game.racers[j];
+      const ds = track.deltaS(a.s, b.s);
+      const dlat = b.lat - a.lat;
+      if (Math.abs(ds) < 3.2 && Math.abs(dlat) < 0.24 && Math.abs(a.h - b.h) < 1.8) {
+        const push = (dlat >= 0 ? 1 : -1) * 0.45;
+        const totalMass = a.def.phys.mass + b.def.phys.mass;
+        a.latVel -= push * (b.def.phys.mass / totalMass);
+        b.latVel += push * (a.def.phys.mass / totalMass);
+        // Star knocks rival!
+        if (a.starTimer > 0 && b.starTimer <= 0) triggerRacerHit(b, "STAR SMASH!");
+        else if (b.starTimer > 0 && a.starTimer <= 0) triggerRacerHit(a, "STAR SMASH!");
+      }
+    }
+  }
+
+  // Sort placements
+  const sorted = [...game.racers].sort((a, b) => {
+    if (a.finished && b.finished) return a.finishTime - b.finishTime;
+    if (a.finished) return -1;
+    if (b.finished) return 1;
+    return b.totalProgress - a.totalProgress;
+  });
+  sorted.forEach((r, idx) => { r.place = idx + 1; });
+
+  // Update camera, engine audio, and HUD
+  updateCamera(dt);
+  const player = game.racers.find(r => r.isPlayer);
+  if (player) {
+    sfx.updateEngine(player.speed / player.def.phys.maxSpeed, player.boostTimer > 0, player.drifting, player.driftLevel, game.mode === "racing");
+    // Speed lines visual
+    const sl = document.getElementById("speed-lines");
+    const boostOpacity = player.boostTimer > 0 ? 0.85 : clamp((player.speed - 68) / 28, 0, 0.42);
+    sl.style.opacity = String(boostOpacity);
+  }
+  updateHUD();
+}
+
+function triggerRacerHit(r, label) {
+  if (r.starTimer > 0 || r.invulnTimer > 0) return;
+  r.stunTimer = 0.72 * r.def.phys.stunScale;
+  r.invulnTimer = 1.5;
+  r.speed *= (r.def.id === "macrophage" ? 0.62 : 0.40);
+  r.drifting = false;
+  r.driftTime = 0;
+  r.driftLevel = 0;
+  r.vh = 7.5;
+  const f = game.track.surfaceFrame(r.s, r.lat, r.h + 1.2);
+  for (let i = 0; i < 12; i++) {
+    spawnParticle(f.pos, [(Math.random()-0.5)*14, 4 + Math.random()*8, (Math.random()-0.5)*14], [1.0, 0.25, 0.32], 0.38, 0.5);
+  }
+  if (r.isPlayer) {
+    sfx.playHitRBC();
+    game.camShake = 0.65;
+    game.damageFlash = 0.85;
+    if (label) showAlert(label, 0.9);
+  }
+}
+
+function updateRacer(r, dt, leaderProg) {
+  const track = game.track;
+  const L = track.totalLength;
+  const phys = r.def.phys;
+
+  if (r.invulnTimer > 0) r.invulnTimer = Math.max(0, r.invulnTimer - dt);
+  if (r.starTimer > 0) r.starTimer = Math.max(0, r.starTimer - dt);
+  if (r.boostTimer > 0) {
+    r.boostTimer = Math.max(0, r.boostTimer - dt);
+    if (r.boostTimer === 0) r.boostPower = 0;
+  }
+
+  // Item roulette countdown
+  if (r.itemSpinTimer > 0) {
+    const prevTick = Math.floor(r.itemSpinTimer * 12);
+    r.itemSpinTimer = Math.max(0, r.itemSpinTimer - dt);
+    if (r.isPlayer && Math.floor(r.itemSpinTimer * 12) !== prevTick && r.itemSpinTimer > 0) {
+      sfx.playItemTick();
+    }
+    if (r.itemSpinTimer === 0 && r.pendingItem) {
+      r.item = r.pendingItem;
+      r.itemCharges = r.pendingItem.charges;
+      r.pendingItem = null;
+      if (r.isPlayer) sfx.playItemReady();
+    }
+  }
+
+  // Determine inputs (Player or AI)
+  let gas = 0, brake = 0, steer = 0, wantDrift = false, wantItem = false;
+  const useAI = !r.isPlayer || r.finished;
+
+  if (!useAI) {
+    gas = (keys.up || game.autoGas) ? 1 : 0;
+    brake = keys.down ? 1 : 0;
+    steer = (keys.right ? 1 : 0) - (keys.left ? 1 : 0);
+    wantDrift = keys.drift;
+    wantItem = keys.item && !prevItemKey;
+    prevItemKey = keys.item;
+
+    // Hop on drift press
+    if (wantDrift && !prevDriftKey && r.h <= 0.05 && r.stunTimer <= 0) {
+      r.vh = 6.8;
+      sfx.playHop();
+    }
+    prevDriftKey = wantDrift;
+  } else {
+    // Smart AI controller: avoids RBCs, grabs boost pads, drifts corners!
+    gas = 1;
+    r.aiLaneTimer -= dt;
+    if (r.aiLaneTimer <= 0) {
+      r.aiLaneTimer = 0.7 + Math.random() * 1.4;
+      r.aiTargetLat = (Math.random() - 0.5) * 1.2;
+    }
+
+    // Look ahead for boost pads
+    for (const bp of track.boostPads) {
+      const ds = track.deltaS(r.s, bp.s);
+      if (ds > 8 && ds < 42 && Math.abs(bp.lat - r.lat) < 0.55) {
+        r.aiTargetLat = bp.lat;
+      }
+    }
+
+    // Dodge upcoming RBCs!
+    let dodgeForce = 0;
+    for (const rbc of game.rbcs) {
+      const ds = track.deltaS(r.s, rbc.s);
+      if (ds > 2 && ds < 34) {
+        const dlat = r.lat - rbc.lat;
+        if (Math.abs(dlat) < 0.34) {
+          const dir = dlat >= 0 ? 1 : -1;
+          const urgency = (1 - ds / 34) * 1.8;
+          dodgeForce += dir * urgency;
+        }
+      }
+    }
+    // Keep away from edges when dodging
+    if (r.lat > 0.65 && dodgeForce > 0) dodgeForce = -1.2;
+    if (r.lat < -0.65 && dodgeForce < 0) dodgeForce = 1.2;
+
+    const desiredLat = clamp(r.aiTargetLat + dodgeForce * 0.45, -0.78, 0.78);
+    steer = clamp((desiredLat - r.lat) * 3.4, -1, 1);
+
+    // AI drifts in sharp turns
+    const aheadCurv = track.sampleAt(r.s + 16).curv;
+    if (Math.abs(aheadCurv) > 0.14 && r.speed > 55) {
+      wantDrift = true;
+      steer = clamp(steer + Math.sign(aheadCurv) * 0.4, -1, 1);
+    }
+
+    // AI uses items after short delay
+    if (r.item && r.itemSpinTimer <= 0) {
+      r.aiItemDelay -= dt;
+      if (r.aiItemDelay <= 0) {
+        wantItem = true;
+        r.aiItemDelay = 1.2 + Math.random() * 2.2;
+      }
+    }
+  }
+
+  if (wantItem && r.stunTimer <= 0) useRacerItem(r);
+
+  // Stun spin-out
+  if (r.stunTimer > 0) {
+    r.stunTimer = Math.max(0, r.stunTimer - dt);
+    r.spinAngle += dt * 11.5;
+    gas = 0; steer = 0; wantDrift = false;
+  } else {
+    r.spinAngle = lerp(r.spinAngle, 0, Math.min(1, dt * 10));
+  }
+
+  // Mario Kart Drift & Mini-Turbo Charging
+  if (wantDrift && r.speed > 34 && r.stunTimer <= 0) {
+    if (!r.drifting && Math.abs(steer) > 0.15) {
+      r.drifting = true;
+      r.driftDir = Math.sign(steer);
+      r.driftTime = 0;
+      r.driftLevel = 0;
+    }
+  } else if (r.drifting) {
+    // Release drift -> fire Mini-Turbo!
+    if (r.driftLevel > 0) {
+      const dur = r.driftLevel === 3 ? 1.55 : (r.driftLevel === 2 ? 1.05 : 0.62);
+      const pwr = r.driftLevel === 3 ? 28 : (r.driftLevel === 2 ? 21 : 14);
+      r.boostTimer = Math.max(r.boostTimer, dur);
+      r.boostPower = Math.max(r.boostPower, pwr);
+      if (r.isPlayer) {
+        sfx.playBoost(0.95 + r.driftLevel * 0.18);
+        game.camShake = 0.18 + r.driftLevel * 0.1;
+      }
+    }
+    r.drifting = false;
+    r.driftTime = 0;
+    r.driftLevel = 0;
+  }
+
+  if (r.drifting) {
+    r.driftTime += dt * phys.driftCharge;
+    if (r.driftTime > 2.35) r.driftLevel = 3;
+    else if (r.driftTime > 1.35) r.driftLevel = 2;
+    else if (r.driftTime > 0.60) r.driftLevel = 1;
+
+    // Emit drift sparks!
+    if (r.h <= 0.15 && Math.random() < 0.72) {
+      const f = track.surfaceFrame(r.s, r.lat, 0.35);
+      const sparkCol = r.driftLevel === 3 ? [1.0, 0.34, 0.85]
+                     : r.driftLevel === 2 ? [1.0, 0.65, 0.12]
+                     : r.driftLevel === 1 ? [0.22, 0.92, 1.0]
+                     : [1.0, 0.95, 0.75];
+      const spPos = v3Add(f.pos, v3Scale(f.back, 1.3));
+      const spVel = v3Add(v3Scale(f.back, 10 + Math.random()*8), v3Add(v3Scale(f.right, -r.driftDir * (5 + Math.random()*5)), v3Scale(f.up, 2 + Math.random()*4)));
+      spawnParticle(spPos, spVel, sparkCol, 0.24 + r.driftLevel * 0.06, 0.28);
+    }
+  }
+
+  // Compute target top speed (with AI gentle competitive pacing)
+  let topSpeed = phys.maxSpeed + (r.boostTimer > 0 ? r.boostPower : 0);
+  if (useAI && !r.finished) {
+    const gap = leaderProg - r.totalProgress;
+    // Gentle Mario Kart rubber-band so AI stays lively and fun to battle!
+    const paceMod = clamp(r.aiSkill + (gap > 65 ? 0.07 : (gap < -90 ? -0.05 : 0)), 0.88, 1.04);
+    topSpeed *= paceMod;
+  }
+  // Slight slowdown if riding way up the curved vessel wall
+  if (Math.abs(r.lat) > 0.88) topSpeed *= 0.86;
+
+  // Longitudinal acceleration
+  if (gas > 0) {
+    const accelRate = phys.accel + (r.boostTimer > 0 ? 45 : 0);
+    r.speed += (r.speed < topSpeed ? accelRate : -26) * dt;
+  } else if (brake > 0) {
+    r.speed -= 62 * dt;
+  } else {
+    r.speed -= 24 * dt;
+  }
+  r.speed = clamp(r.speed, 0, topSpeed + 6);
+
+  // Lateral steering + centrifugal curve pull (feels authentically like Mario Kart!)
+  const spNow = track.sampleAt(r.s);
+  let effectiveSteer = steer;
+  if (r.drifting) {
+    // In a drift, base direction leans into driftDir while player modulates tight/wide
+    effectiveSteer = r.driftDir * 0.68 + steer * 0.58;
+  }
+  const speedSteerScale = clamp(r.speed / 28, 0.25, 1.0);
+  const targetLatVel = effectiveSteer * phys.turnRate * 0.56 * speedSteerScale - spNow.curv * (r.speed * 0.011);
+  r.latVel = lerp(r.latVel, targetLatVel, Math.min(1, dt * (r.drifting ? 6.5 : 9.5)));
+  r.lat += r.latVel * dt;
+
+  // Wall cushion bounce at edges of vessel floor arc
+  if (r.lat > 0.94) { r.lat = 0.94; r.latVel = Math.min(0, r.latVel * -0.35); }
+  if (r.lat < -0.94) { r.lat = -0.94; r.latVel = Math.max(0, r.latVel * -0.35); }
+
+  // Visual steering/drift yaw
+  const targetSteerVis = r.drifting ? (r.driftDir * 0.38 + steer * 0.14) : (steer * 0.22);
+  r.steerVisual = lerp(r.steerVisual, targetSteerVis, Math.min(1, dt * 10));
+
+  // Vertical hop / jump ramp physics
+  let groundH = 0;
+  for (const rm of track.ramps) {
+    const ds = track.deltaS(rm.s, r.s);
+    if (ds > -rm.len * 0.5 && ds < rm.len * 0.5 && Math.abs(r.lat - rm.lat) < 0.34) {
+      const t = (ds + rm.len * 0.5) / rm.len;
+      groundH = Math.max(groundH, t * 1.65);
+      if (t > 0.85 && r.vh < 5 && r.speed > 38) {
+        r.vh = 14.5;
+        r.boostTimer = Math.max(r.boostTimer, 0.75);
+        r.boostPower = Math.max(r.boostPower, 16);
+        if (r.isPlayer) sfx.playBoost(1.1);
+      }
+    }
+  }
+  r.h += r.vh * dt;
+  if (r.h > groundH) {
+    r.vh -= 34 * dt;
+  } else {
+    r.h = groundH;
+    r.vh = 0;
+  }
+
+  // Advance s & check lap crossings!
+  const prevS = r.s;
+  const dsStep = r.speed * dt;
+  r.s = track.wrapS(r.s + dsStep);
+  r.totalProgress += dsStep;
+
+  // Lap crossing detection (wrapped past s = 0)
+  if (prevS > L * 0.75 && r.s < L * 0.25) {
+    if (r.lap >= 1) {
+      const lapDur = game.raceTime - r.lapStartTime;
+      if (lapDur < r.bestLap && lapDur > 5) r.bestLap = lapDur;
+    }
+    r.lap += 1;
+    r.lapStartTime = game.raceTime;
+    if (r.isPlayer && !r.finished) {
+      if (r.lap === 2) {
+        sfx.playLap(false);
+        showAlert("LAP 2!", 1.3);
+      } else if (r.lap === TOTAL_LAPS) {
+        sfx.playLap(true);
+        showAlert("FINAL LAP!", 1.8);
+      }
+    }
+    if (r.lap > TOTAL_LAPS && !r.finished) {
+      r.finished = true;
+      r.finishTime = game.raceTime;
+      if (r.isPlayer) finishPlayerRace(r);
+    }
+  }
+
+  // Boost Pad collisions
+  for (const bp of track.boostPads) {
+    if (Math.abs(track.deltaS(bp.s, r.s)) < 4.0 && Math.abs(bp.lat - r.lat) < 0.26 && r.h < 1.2) {
+      const wasBoosting = r.boostTimer > 0.3;
+      r.boostTimer = Math.max(r.boostTimer, 1.05);
+      r.boostPower = Math.max(r.boostPower, 24);
+      if (r.isPlayer && !wasBoosting) {
+        sfx.playBoost(1.1);
+        game.camShake = 0.25;
+      }
+    }
+  }
+
+  // Bio-Item Capsule pickups
+  for (const box of track.itemBoxes) {
+    if (box.respawn > 0) continue;
+    if (Math.abs(track.deltaS(box.s, r.s)) < 2.8 && Math.abs(box.lat - r.lat) < 0.20 && r.h < 2.6) {
+      box.respawn = 5.5;
+      const bf = track.surfaceFrame(box.s, box.lat, 1.6);
+      for (let k = 0; k < 10; k++) {
+        spawnParticle(bf.pos, [(Math.random()-0.5)*14, Math.random()*10, (Math.random()-0.5)*14], [1.0, 0.90, 0.30], 0.34, 0.42);
+      }
+      if (!r.item && r.itemSpinTimer <= 0) {
+        r.pendingItem = rollItemForRacer(r);
+        r.itemSpinTimer = r.isPlayer ? 1.05 : 0.4;
+      }
+    }
+  }
+
+  // Red Blood Cell (RBC) Collisions!
+  for (const rbc of game.rbcs) {
+    if (rbc.knockTimer > 0.4) continue;
+    const dS = Math.abs(track.deltaS(r.s, rbc.s));
+    const dLat = Math.abs(r.lat - rbc.lat);
+    if (dS < 2.65 * rbc.scale && dLat < 0.20 * rbc.scale && Math.abs(r.h - (rbc.h - 1.1)) < 2.0) {
+      // Knock the RBC flying!
+      rbc.knockTimer = 1.25;
+      rbc.knockLatVel = (rbc.lat >= r.lat ? 1 : -1) * 1.6;
+      rbc.knockHVel = 13.5;
+
+      if (r.starTimer > 0) {
+        if (r.isPlayer) sfx.playSmashRBC();
+        const rf = track.surfaceFrame(rbc.s, rbc.lat, rbc.h);
+        for (let k = 0; k < 10; k++) {
+          spawnParticle(rf.pos, [(Math.random()-0.5)*16, 4 + Math.random()*10, (Math.random()-0.5)*16], [1.0, 0.85, 0.22], 0.42, 0.45);
+        }
+      } else {
+        if (r.invulnTimer <= 0) r.rbcHits += 1;
+        triggerRacerHit(r, r.def.id === "macrophage" ? "RBC SHOVED!" : "RBC COLLISION!");
+      }
+    }
+  }
+
+  // Boost thruster flame particles
+  if (r.boostTimer > 0 && Math.random() < 0.75) {
+    const f = track.surfaceFrame(r.s, r.lat, r.h + 0.75);
+    const col = r.starTimer > 0
+      ? [0.5 + 0.5*Math.sin(game.time*16), 0.5 + 0.5*Math.sin(game.time*16+2.1), 0.5 + 0.5*Math.sin(game.time*16+4.2)]
+      : [1.0, 0.76, 0.22];
+    spawnParticle(v3Add(f.pos, v3Scale(f.back, 1.8)), v3Add(v3Scale(f.back, 14), [(Math.random()-0.5)*3, Math.random()*2, (Math.random()-0.5)*3]), col, 0.36, 0.24);
+  }
+}
+
+function finishPlayerRace(player) {
+  game.mode = "finished";
+  sfx.playFinish(player.place === 1);
+  // Estimate finish times for AI not yet across the line
+  const L = game.track.totalLength;
+  const totalDist = L * TOTAL_LAPS;
+  for (const r of game.racers) {
+    if (!r.finished) {
+      const rem = Math.max(5, totalDist - r.totalProgress);
+      r.finishTime = game.raceTime + rem / Math.max(45, r.speed || 62);
+    }
+  }
+  const standings = [...game.racers].sort((a, b) => a.finishTime - b.finishTime);
+  const myRank = standings.findIndex(r => r.isPlayer) + 1;
+  const ords = ["1ST", "2ND", "3RD", "4TH"];
+  document.getElementById("fin-place").textContent = ords[myRank - 1] + " PLACE!";
+  document.getElementById("fin-sub").textContent =
+    myRank === 1 ? `${player.def.name} conquered the Vascular Circuit!`
+                 : `${player.def.name} finished ${ords[myRank - 1].toLowerCase()} — try drifting turns for more turbo!`;
+  document.getElementById("fin-time").textContent = formatTime(player.finishTime);
+  document.getElementById("fin-best").textContent = isFinite(player.bestLap) ? formatTime(player.bestLap) : formatTime(player.finishTime / TOTAL_LAPS);
+  document.getElementById("fin-rbc").textContent = String(player.rbcHits);
+
+  const list = document.getElementById("fin-standings");
+  list.innerHTML = "";
+  standings.forEach((r, idx) => {
+    const row = document.createElement("div");
+    row.className = "standing-row" + (r.isPlayer ? " me" : "");
+    row.innerHTML = `
+      <div class="standing-left">
+        <div class="standing-rank">${idx + 1}</div>
+        <span>${r.def.icon} ${r.def.name}${r.isPlayer ? " (YOU)" : ""}</span>
+      </div>
+      <span style="font-family: ui-monospace, monospace; color: #ffe4a8;">${formatTime(r.finishTime)}</span>
+    `;
+    list.appendChild(row);
+  });
+
+  setTimeout(() => {
+    document.getElementById("finish-overlay").style.display = "flex";
+  }, 850);
+}
+
+/* ============================================================================
+ * 8. MARIO KART THIRD-PERSON CHASE CAMERA
+ * ============================================================================ */
+function updateCamera(dt) {
+  const player = game.racers.find(r => r.isPlayer);
+  if (!player) return;
+  const track = game.track;
+  const f = track.surfaceFrame(player.s, player.lat, player.h);
+  const fAhead = track.surfaceFrame(player.s + 17, player.lat * 0.55, 1.4);
+
+  const boostPull = player.boostTimer > 0 ? 1.8 : 0;
+  const backDist = (game.closeCam ? 7.2 : 10.2) + boostPull;
+  const upHeight = (game.closeCam ? 3.2 : 4.3) + player.h * 0.15;
+
+  // Keep camera comfortably inside the curved blood vessel
+  const spBack = track.sampleAt(player.s - backDist);
+  const camLat = clamp(player.lat * 0.72, -0.70, 0.70);
+  const fBack = track.surfaceFrame(player.s - backDist, camLat, upHeight);
+  let desiredPos = fBack.pos;
+
+  if (game.camShake > 0) {
+    desiredPos = v3Add(desiredPos, [
+      (Math.random() - 0.5) * game.camShake * 1.1,
+      (Math.random() - 0.5) * game.camShake * 1.1,
+      (Math.random() - 0.5) * game.camShake * 1.1
+    ]);
+  }
+  const desiredTarget = v3Lerp(v3Add(f.pos, v3Scale(f.up, 1.6)), fAhead.pos, 0.45);
+  const desiredUp = v3Norm(v3Lerp(spBack.U, f.up, 0.18));
+
+  const smooth = Math.min(1, dt * 11.0);
+  game.camPos = v3Lerp(game.camPos, desiredPos, smooth);
+  game.camTarget = v3Lerp(game.camTarget, desiredTarget, Math.min(1, dt * 13.0));
+  game.camUp = v3Norm(v3Lerp(game.camUp, desiredUp, Math.min(1, dt * 8.0)));
+
+  const targetFov = (game.closeCam ? 68 : 63) + (player.boostTimer > 0 ? 13 : clamp((player.speed - 45) * 0.18, 0, 7));
+  game.camFov = lerp(game.camFov, targetFov, Math.min(1, dt * 7));
+}
+
+/* ============================================================================
+ * 9. HUD & MINIMAP RENDERING
+ * ============================================================================ */
+function formatTime(sec) {
+  const m = Math.floor(sec / 60);
+  const s = Math.floor(sec % 60);
+  const d = Math.floor((sec * 10) % 10);
+  return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}.${d}`;
+}
+
+const minimapCanvas = document.getElementById("minimap");
+const mmCtx = minimapCanvas.getContext("2d");
+
+function drawMinimap() {
+  const ctx = mmCtx;
+  const w = minimapCanvas.width, h = minimapCanvas.height;
+  ctx.clearRect(0, 0, w, h);
+
+  const b = game.track.bounds;
+  const pad = 16;
+  const span = Math.max(b.maxX - b.minX, b.maxZ - b.minZ) || 1;
+  const scale = (Math.min(w, h) - pad * 2) / span;
+  const ox = (w - (b.maxX - b.minX) * scale) * 0.5;
+  const oy = (h - (b.maxZ - b.minZ) * scale) * 0.5;
+  const toXY = (p) => [ox + (p[0] - b.minX) * scale, oy + (p[2] - b.minZ) * scale];
+
+  // Track outline
+  ctx.beginPath();
+  const samples = game.track.samples;
+  for (let i = 0; i < samples.length; i += 4) {
+    const [x, y] = toXY(samples[i].pos);
+    if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+  }
+  ctx.closePath();
+  ctx.lineWidth = 7;
+  ctx.strokeStyle = "rgba(255, 110, 125, 0.35)";
+  ctx.stroke();
+  ctx.lineWidth = 3;
+  ctx.strokeStyle = "rgba(255, 224, 215, 0.82)";
+  ctx.stroke();
+
+  // Start line tick
+  const [sx, sy] = toXY(samples[0].pos);
+  ctx.fillStyle = "#ffe047";
+  ctx.fillRect(sx - 4, sy - 2, 8, 4);
+
+  // Racer dots (draw player last on top)
+  const ordered = [...game.racers].sort((a, b) => (a.isPlayer ? 1 : -1));
+  for (const r of ordered) {
+    const sp = game.track.sampleAt(r.s);
+    const [rx, ry] = toXY(sp.pos);
+    ctx.beginPath();
+    ctx.arc(rx, ry, r.isPlayer ? 5.5 : 4.0, 0, Math.PI * 2);
+    ctx.fillStyle = r.def.mapColor;
+    ctx.fill();
+    ctx.lineWidth = r.isPlayer ? 2 : 1.2;
+    ctx.strokeStyle = r.isPlayer ? "#ffffff" : "#1a060b";
+    ctx.stroke();
+  }
+}
+
+const rouletteIcons = ["⚡", "🎯", "🕸️", "🌟", "🔋"];
+function updateHUD() {
+  const player = game.racers.find(r => r.isPlayer);
+  if (!player) return;
+
+  const displayLap = clamp(player.lap || 1, 1, TOTAL_LAPS);
+  document.getElementById("lap-text").innerHTML = `LAP <span>${displayLap}</span>/${TOTAL_LAPS}`;
+  document.getElementById("timer-text").textContent = formatTime(game.raceTime);
+  document.getElementById("speed-val").textContent = String(Math.round(player.speed * 2.4));
+  document.getElementById("zone-banner").textContent = game.track.zoneName(player.s);
+  document.getElementById("rbc-counter").textContent = `RBC Hits: ${player.rbcHits}`;
+
+  // Position badge
+  const ords = ["st", "nd", "rd", "th"];
+  const badge = document.getElementById("pos-badge");
+  badge.className = "hud-pill p" + player.place;
+  document.getElementById("pos-num").textContent = String(player.place);
+  document.getElementById("pos-ord").textContent = ords[player.place - 1] || "th";
+
+  // Drift charge gauge
+  const dmWrap = document.getElementById("drift-meter-wrap");
+  const dmFill = document.getElementById("drift-fill");
+  if (player.drifting) {
+    dmWrap.classList.add("active");
+    dmFill.style.width = `${clamp((player.driftTime / 2.35) * 100, 4, 100)}%`;
+  } else {
+    dmWrap.classList.remove("active");
+  }
+
+  // Item slot
+  const slot = document.getElementById("item-slot");
+  const icon = document.getElementById("item-icon");
+  const cnt = document.getElementById("item-count");
+  const name = document.getElementById("item-name");
+  const hint = document.getElementById("item-hint");
+  if (player.itemSpinTimer > 0) {
+    slot.classList.remove("ready");
+    icon.textContent = rouletteIcons[Math.floor(game.time * 16) % rouletteIcons.length];
+    cnt.textContent = "";
+    name.textContent = "ROLLING...";
+    hint.textContent = "Synthesizing bio-boost";
+  } else if (player.item) {
+    slot.classList.add("ready");
+    icon.textContent = player.item.icon;
+    cnt.textContent = player.itemCharges > 1 ? `x${player.itemCharges}` : "";
+    name.textContent = player.item.name;
+    hint.textContent = `Press E — ${player.item.hint}`;
+  } else {
+    slot.classList.remove("ready");
+    icon.textContent = "—";
+    cnt.textContent = "";
+    name.textContent = "NO ITEM";
+    hint.textContent = "Hit glowing bio-cubes!";
+  }
+
+  drawMinimap();
+}
+
+/* ============================================================================
+ * 10. WEBGL2 RENDERER LOOP
+ * ============================================================================ */
+const canvas = document.getElementById("gl");
+const gl = canvas.getContext("webgl2", { antialias: true, alpha: false, powerPreference: "high-performance" });
+
+if (!gl) {
+  document.body.innerHTML = `<div style="display:flex;align-items:center;justify-content:center;height:100%;padding:24px;text-align:center;">
+    <div><h2>WebGL2 is required to play Cell Racer.</h2><p style="margin-top:8px;opacity:0.8">Please enable hardware acceleration or use a modern browser.</p></div>
+  </div>`;
+  throw new Error("WebGL2 not supported");
+}
+
+const tunnelProg = createProgram(gl, TUNNEL_VS, TUNNEL_FS);
+const objProg = createProgram(gl, COMMON_VS, OBJ_FS);
+
+const tLoc = {
+  uProj: gl.getUniformLocation(tunnelProg, "uProj"),
+  uView: gl.getUniformLocation(tunnelProg, "uView"),
+  uTime: gl.getUniformLocation(tunnelProg, "uTime"),
+  uCamPos: gl.getUniformLocation(tunnelProg, "uCamPos"),
+  uTrackLen: gl.getUniformLocation(tunnelProg, "uTrackLen"),
+  uFogColor: gl.getUniformLocation(tunnelProg, "uFogColor")
+};
+const oLoc = {
+  uProj: gl.getUniformLocation(objProg, "uProj"),
+  uView: gl.getUniformLocation(objProg, "uView"),
+  uModel: gl.getUniformLocation(objProg, "uModel"),
+  uNormMat: gl.getUniformLocation(objProg, "uNormMat"),
+  uCamPos: gl.getUniformLocation(objProg, "uCamPos"),
+  uTint: gl.getUniformLocation(objProg, "uTint"),
+  uEmissive: gl.getUniformLocation(objProg, "uEmissive"),
+  uAlpha: gl.getUniformLocation(objProg, "uAlpha"),
+  uSpecPower: gl.getUniformLocation(objProg, "uSpecPower"),
+  uRimStrength: gl.getUniformLocation(objProg, "uRimStrength"),
+  uFogColor: gl.getUniformLocation(objProg, "uFogColor"),
+  uTime: gl.getUniformLocation(objProg, "uTime")
+};
+
+const tunnelMesh = buildTunnelMesh(gl, game.track);
+const sharedMeshes = buildSharedMeshes(gl);
+const racerMeshes = RACER_DEFS.map(def => buildRacerMeshes(gl, def));
+
+function resizeCanvas() {
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const w = Math.floor(canvas.clientWidth * dpr);
+  const h = Math.floor(canvas.clientHeight * dpr);
+  if (canvas.width !== w || canvas.height !== h) {
+    canvas.width = w;
+    canvas.height = h;
+  }
+}
+
+function drawMesh(mesh, modelMat, tint=[1,1,1], emissive=[0,0,0], alpha=1.0, spec=32.0, rim=0.45) {
+  gl.uniformMatrix4fv(oLoc.uModel, false, modelMat);
+  gl.uniformMatrix3fv(oLoc.uNormMat, false, mat3NormalFromMat4(modelMat));
+  gl.uniform3fv(oLoc.uTint, tint);
+  gl.uniform3fv(oLoc.uEmissive, emissive);
+  gl.uniform1f(oLoc.uAlpha, alpha);
+  gl.uniform1f(oLoc.uSpecPower, spec);
+  gl.uniform1f(oLoc.uRimStrength, rim);
+  gl.bindVertexArray(mesh.vao);
+  gl.drawArrays(gl.TRIANGLES, 0, mesh.count);
+}
+
+function renderScene() {
+  resizeCanvas();
+  gl.viewport(0, 0, canvas.width, canvas.height);
+
+  // Dynamic plasma fog color blended by current vascular zone
+  const refRacer = game.racers.find(r => r.isPlayer) || game.racers[0];
+  const zm = refRacer ? game.track.sampleAt(refRacer.s).zoneMix : [1, 0, 0];
+  const fogColor = [
+    0.42 * zm[0] + 0.50 * zm[1] + 0.08 * zm[2],
+    0.07 * zm[0] + 0.17 * zm[1] + 0.24 * zm[2],
+    0.12 * zm[0] + 0.11 * zm[1] + 0.36 * zm[2]
+  ];
+
+  gl.clearColor(fogColor[0], fogColor[1], fogColor[2], 1.0);
+  gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+  gl.enable(gl.DEPTH_TEST);
+
+  const aspect = canvas.width / Math.max(1, canvas.height);
+  const proj = mat4Perspective((game.camFov * Math.PI) / 180, aspect, 0.3, 360.0);
+  const view = mat4LookAt(game.camPos, game.camTarget, game.camUp);
+
+  // 1. Draw Pulsing Vascular Tunnel
+  gl.disable(gl.CULL_FACE);
+  gl.disable(gl.BLEND);
+  gl.useProgram(tunnelProg);
+  gl.uniformMatrix4fv(tLoc.uProj, false, proj);
+  gl.uniformMatrix4fv(tLoc.uView, false, view);
+  gl.uniform1f(tLoc.uTime, game.time);
+  gl.uniform3fv(tLoc.uCamPos, game.camPos);
+  gl.uniform1f(tLoc.uTrackLen, game.track.totalLength);
+  gl.uniform3fv(tLoc.uFogColor, fogColor);
+  gl.bindVertexArray(tunnelMesh.vao);
+  gl.drawArrays(gl.TRIANGLES, 0, tunnelMesh.count);
+
+  // 2. Setup Object Shader (Opaque Pass)
+  gl.useProgram(objProg);
+  gl.uniformMatrix4fv(oLoc.uProj, false, proj);
+  gl.uniformMatrix4fv(oLoc.uView, false, view);
+  gl.uniform3fv(oLoc.uCamPos, game.camPos);
+  gl.uniform3fv(oLoc.uFogColor, fogColor);
+  gl.uniform1f(oLoc.uTime, game.time);
+
+  const track = game.track;
+  const L = track.totalLength;
+  const camP = game.camPos;
+  const isNear = (p, maxD=210) => {
+    const dx = p[0]-camP[0], dy = p[1]-camP[1], dz = p[2]-camP[2];
+    return (dx*dx + dy*dy + dz*dz) < maxD*maxD;
+  };
+
+  // Start/Finish Gantry Arch + Vascular Milestone Rings
+  const archPositions = [0, L*0.25, L*0.50, L*0.75];
+  archPositions.forEach((as, idx) => {
+    const sp = track.sampleAt(as);
+    if (!isNear(sp.pos, 230)) return;
+    const m = mat4FromBasis(sp.pos, sp.R, sp.U, v3Scale(sp.T, -1), sp.radius/13.8, sp.radius/13.8, 1);
+    const em = idx === 0 ? [0.28, 0.22, 0.08] : [0.08, 0.14, 0.18];
+    drawMesh(sharedMeshes.arch, m, idx === 0 ? [1,1,1] : [0.9, 0.95, 1.0], em, 1.0, 24, 0.3);
+  });
+
+  // Boost Chevron Pads
+  const pulseB = 0.22 + 0.18 * Math.sin(game.time * 8.0);
+  for (const bp of track.boostPads) {
+    const f = track.surfaceFrame(bp.s, bp.lat, 0.06);
+    if (!isNear(f.pos, 190)) continue;
+    const m = mat4FromBasis(f.pos, f.right, f.up, f.back, 1.15, 1, 1.3);
+    drawMesh(sharedMeshes.boostPad, m, [1, 1, 1], [pulseB, pulseB*1.2, pulseB*0.8], 1.0, 48, 0.5);
+  }
+
+  // Valve Jump Ramps
+  for (const rm of track.ramps) {
+    const f = track.surfaceFrame(rm.s, rm.lat, 0.02);
+    if (!isNear(f.pos, 200)) continue;
+    const m = mat4FromBasis(f.pos, f.right, f.up, f.back, 1, 1, 1);
+    drawMesh(sharedMeshes.ramp, m, [1, 1, 1], [0.15, 0.10, 0.04], 1.0, 32, 0.4);
+  }
+
+  // Red Blood Cells (Biconcave Erythrocytes!)
+  gl.enable(gl.CULL_FACE);
+  for (const rbc of game.rbcs) {
+    const f = track.surfaceFrame(rbc.s, rbc.lat, rbc.h + rbc.knockH);
+    if (!isNear(f.pos, 195)) continue;
+    let m = mat4FromBasis(f.pos, f.right, f.up, f.back, rbc.scale, rbc.scale, rbc.scale);
+    m = mat4Mul(m, mat4RotateY(rbc.rotY));
+    m = mat4Mul(m, mat4RotateX(rbc.rotX));
+    m = mat4Mul(m, mat4RotateZ(rbc.rotZ));
+    drawMesh(sharedMeshes.rbc, m, [1.0, 1.0, 1.0], [0.16, 0.01, 0.02], 1.0, 44.0, 0.38);
+  }
+
+  // Ambient Platelets (delicate plasma motes, culled near camera lens)
+  for (const pl of game.platelets) {
+    const sp = track.sampleAt(pl.s);
+    const cp = Math.cos(pl.phi), sphi = Math.sin(pl.phi);
+    const rad = v3Add(v3Scale(sp.R, cp), v3Scale(sp.U, sphi));
+    const p = v3Add(sp.pos, v3Scale(rad, sp.radius * pl.radFrac));
+    const dx = p[0]-camP[0], dy = p[1]-camP[1], dz = p[2]-camP[2];
+    const d2 = dx*dx + dy*dy + dz*dz;
+    if (d2 < 121 || d2 > 130*130) continue;
+    const m = mat4FromBasis(p, sp.R, sp.U, v3Scale(sp.T, -1), pl.size, pl.size * 0.55, pl.size * 1.25);
+    drawMesh(sharedMeshes.sphere, m, pl.tint, [0.16, 0.11, 0.08], 1.0, 18, 0.4);
+  }
+
+  // Homing Y-Antibody Projectiles
+  for (const pr of game.projectiles) {
+    const f = track.surfaceFrame(pr.s, pr.lat, 1.35);
+    if (!isNear(f.pos, 190)) continue;
+    let m = mat4FromBasis(f.pos, f.right, f.up, f.back, 1, 1, 1);
+    m = mat4Mul(m, mat4RotateY(pr.rot));
+    drawMesh(sharedMeshes.antibody, m, [1, 1, 1], [0.25, 0.55, 0.65], 1.0, 64, 0.8);
+  }
+
+  // NET Web Hazards
+  for (const hz of game.hazards) {
+    const f = track.surfaceFrame(hz.s, hz.lat, 0.08);
+    if (!isNear(f.pos, 170)) continue;
+    const m = mat4FromBasis(f.pos, f.right, f.up, f.back, 1, 1, 1);
+    drawMesh(sharedMeshes.net, m, [1, 1, 1], [0.16, 0.36, 0.42], 1.0, 32, 0.7);
+  }
+
+  // Immune Cell Racers — Opaque Inner Anatomy & Kart Chassis
+  const racerMatrices = [];
+  for (const r of game.racers) {
+    const f = track.surfaceFrame(r.s, r.lat, r.h);
+    r.worldPos = f.pos;
+    // Slight invulnerability blink after hit
+    const blinkHide = r.invulnTimer > 0 && Math.floor(game.time * 18) % 2 === 0;
+    const bob = Math.sin(game.time * 10 + r.defIdx * 1.7) * 0.06;
+    const yaw = -r.steerVisual + r.spinAngle;
+    const roll = -r.steerVisual * 0.45;
+    let m = mat4FromBasis(v3Add(f.pos, v3Scale(f.up, bob)), f.right, f.up, f.back, 1, 1, 1);
+    m = mat4Mul(m, mat4RotateY(yaw));
+    m = mat4Mul(m, mat4RotateZ(roll));
+    racerMatrices.push({ r, m, blinkHide });
+
+    if (blinkHide) continue;
+    let em = [0.05, 0.05, 0.06];
+    let tint = [1, 1, 1];
+    if (r.starTimer > 0) {
+      const h1 = 0.5 + 0.5 * Math.sin(game.time * 14);
+      const h2 = 0.5 + 0.5 * Math.sin(game.time * 14 + 2.1);
+      const h3 = 0.5 + 0.5 * Math.sin(game.time * 14 + 4.2);
+      em = [h1 * 0.55, h2 * 0.55, h3 * 0.55];
+      tint = [1.0, 0.96, 0.8];
+    } else if (r.boostTimer > 0) {
+      em = [0.18, 0.14, 0.04];
+    }
+    drawMesh(racerMeshes[r.defIdx].opaque, m, tint, em, 1.0, 46.0, 0.55);
+  }
+
+  // 3. Translucent Pass (Contact Shadows, Outer Cell Membranes, Floating Item Cubes, Particles, Star Auras)
+  gl.enable(gl.BLEND);
+  gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+  gl.depthMask(false);
+  gl.disable(gl.CULL_FACE);
+
+  // Soft Ground Contact Shadows under Karts & RBCs (huge Mario Kart depth readability!)
+  for (const r of game.racers) {
+    const sf = track.surfaceFrame(r.s, r.lat, 0.07);
+    const sc = clamp(1.0 - r.h * 0.08, 0.45, 1.0);
+    const sm = mat4FromBasis(sf.pos, sf.right, sf.up, sf.back, 1.75 * sc, 0.04, 2.35 * sc);
+    drawMesh(sharedMeshes.sphere, sm, [0.08, 0.02, 0.04], [0, 0, 0], 0.36 * sc, 8, 0.0);
+  }
+  for (const rbc of game.rbcs) {
+    const sf = track.surfaceFrame(rbc.s, rbc.lat, 0.06);
+    if (!isNear(sf.pos, 150)) continue;
+    const sc = clamp(1.0 - (rbc.h + rbc.knockH) * 0.07, 0.35, 1.0) * rbc.scale;
+    const sm = mat4FromBasis(sf.pos, sf.right, sf.up, sf.back, 1.75 * sc, 0.04, 1.75 * sc);
+    drawMesh(sharedMeshes.sphere, sm, [0.12, 0.01, 0.03], [0, 0, 0], 0.34 * sc, 8, 0.0);
+  }
+
+  // Floating Bio-Item Capsules
+  for (const box of track.itemBoxes) {
+    if (box.respawn > 0) continue;
+    const hover = 1.65 + Math.sin(game.time * 3.8 + box.s) * 0.32;
+    const f = track.surfaceFrame(box.s, box.lat, hover);
+    if (!isNear(f.pos, 185)) continue;
+    let m = mat4FromBasis(f.pos, f.right, f.up, f.back, 1, 1, 1);
+    m = mat4Mul(m, mat4RotateY(game.time * 2.4 + box.s * 0.1));
+    m = mat4Mul(m, mat4RotateX(Math.sin(game.time * 1.8) * 0.35));
+    drawMesh(sharedMeshes.itemBox, m, [1, 1, 1], [0.32, 0.34, 0.16], 0.82, 64.0, 0.9);
+  }
+
+  // Translucent Outer Cell Membranes (reveals Neutrophil's 3-lobed nucleus & internal granules!)
+  for (const { r, m, blinkHide } of racerMatrices) {
+    if (blinkHide) continue;
+    const rm = racerMeshes[r.defIdx];
+    const em = r.starTimer > 0 ? [0.42, 0.36, 0.12] : [0.06, 0.08, 0.10];
+    drawMesh(rm.membrane, m, [1, 1, 1], em, rm.membraneAlpha, 72.0, 0.95);
+    if (r.starTimer > 0) {
+      const auraM = mat4Mul(mat4Mul(m, mat4Translate(0, 1.35, 0)), mat4Scale(2.15, 1.85, 2.55));
+      drawMesh(sharedMeshes.sphere, auraM, [1.0, 0.92, 0.38], [0.55, 0.45, 0.12], 0.24, 32, 1.1);
+    }
+  }
+
+  // Particles (Drift sparks, boost flames, RBC impact bursts)
+  for (const p of game.particles) {
+    const ratio = p.life / p.maxLife;
+    const sz = p.size * (0.4 + 0.8 * ratio);
+    const m = mat4Mul(mat4Translate(p.pos[0], p.pos[1], p.pos[2]), mat4Scale(sz, sz, sz));
+    drawMesh(sharedMeshes.sphere, m, p.col, p.col, ratio * 0.85, 16, 0.2);
+  }
+
+  gl.depthMask(true);
+  gl.disable(gl.BLEND);
+}
+
+/* ============================================================================
+ * 11. UI WIRING & INPUT HANDLING
+ * ============================================================================ */
+function buildRacerSelectUI() {
+  const grid = document.getElementById("racer-grid");
+  grid.innerHTML = "";
+  RACER_DEFS.forEach((def, idx) => {
+    const card = document.createElement("button");
+    card.type = "button";
+    card.className = "racer-card" + (idx === game.selectedIdx ? " selected" : "");
+    card.id = "racer-card-" + def.id;
+    const mkBar = (lbl, val) => `
+      <div class="stat-row">
+        <span class="sl">${lbl}</span>
+        <div class="stat-bar"><div class="stat-fill" style="width:${val*20}%"></div></div>
+      </div>`;
+    card.innerHTML = `
+      <div class="rc-top">
+        <div class="rc-swatch" style="background:${def.swatchBg}">${def.icon}</div>
+        <div>
+          <div class="rc-name">${def.name}</div>
+          <div class="rc-role">${def.tag}</div>
+        </div>
+      </div>
+      <div class="rc-bio">${def.bio}</div>
+      ${mkBar("Speed", def.stats.speed)}
+      ${mkBar("Accel", def.stats.accel)}
+      ${mkBar("Drift", def.stats.handling)}
+      ${mkBar("Weight", def.stats.weight)}
+    `;
+    card.addEventListener("click", () => {
+      game.selectedIdx = idx;
+      document.querySelectorAll(".racer-card").forEach((el, i) => el.classList.toggle("selected", i === idx));
+      sfx.init();
+      sfx.playHop();
+    });
+    grid.appendChild(card);
+  });
+}
+
+document.getElementById("btn-start").addEventListener("click", startRace);
+document.getElementById("btn-race-again").addEventListener("click", startRace);
+document.getElementById("btn-change-cell").addEventListener("click", returnToMenu);
+document.getElementById("btn-menu").addEventListener("click", returnToMenu);
+
+document.getElementById("btn-auto-gas").addEventListener("click", (e) => {
+  game.autoGas = !game.autoGas;
+  e.target.textContent = "Auto-Gas: " + (game.autoGas ? "ON" : "OFF");
+});
+
+document.getElementById("btn-cam").addEventListener("click", () => {
+  game.closeCam = !game.closeCam;
+  showAlert(game.closeCam ? "CLOSE POV" : "CLASSIC POV", 0.9);
+});
+
+document.getElementById("btn-mute").addEventListener("click", (e) => {
+  sfx.muted = !sfx.muted;
+  e.target.textContent = sfx.muted ? "🔇" : "🔊";
+});
+
+function returnToMenu() {
+  game.mode = "menu";
+  createRacers(game.selectedIdx);
+  document.getElementById("hud").style.display = "none";
+  document.getElementById("countdown-overlay").style.display = "none";
+  document.getElementById("finish-overlay").style.display = "none";
+  document.getElementById("menu-overlay").style.display = "flex";
+  document.getElementById("speed-lines").style.opacity = "0";
+}
+
+function handleKey(e, down) {
+  const k = e.code;
+  if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Space"].includes(k)) {
+    if (game.mode !== "menu") e.preventDefault();
+  }
+  if (k === "KeyW" || k === "ArrowUp") keys.up = down;
+  if (k === "KeyS" || k === "ArrowDown") keys.down = down;
+  if (k === "KeyA" || k === "ArrowLeft") keys.left = down;
+  if (k === "KeyD" || k === "ArrowRight") keys.right = down;
+  if (k === "Space" || k === "ShiftLeft" || k === "ShiftRight") keys.drift = down;
+  if (k === "KeyE" || k === "KeyF" || k === "KeyX" || k === "Enter") {
+    if (game.mode === "menu" && down && k === "Enter") { startRace(); return; }
+    keys.item = down;
+  }
+  if (down && k === "KeyC" && game.mode === "racing") {
+    game.closeCam = !game.closeCam;
+    showAlert(game.closeCam ? "CLOSE POV" : "CLASSIC POV", 0.9);
+  }
+  if (down && k === "KeyM") {
+    sfx.muted = !sfx.muted;
+    document.getElementById("btn-mute").textContent = sfx.muted ? "🔇" : "🔊";
+  }
+  if (down && k === "KeyR" && (game.mode === "racing" || game.mode === "finished")) {
+    startRace();
+  }
+}
+window.addEventListener("keydown", e => handleKey(e, true));
+window.addEventListener("keyup", e => handleKey(e, false));
+
+// Touch controls for mobile/tablet
+const isTouch = ("ontouchstart" in window) || navigator.maxTouchPoints > 0;
+if (isTouch) {
+  document.getElementById("touch-controls").style.display = "flex";
+  game.autoGas = true;
+  document.getElementById("btn-auto-gas").textContent = "Auto-Gas: ON";
+}
+function bindTouch(id, prop) {
+  const el = document.getElementById(id);
+  const set = (v) => (e) => { e.preventDefault(); keys[prop] = v; el.classList.toggle("active", v); };
+  el.addEventListener("pointerdown", set(true));
+  el.addEventListener("pointerup", set(false));
+  el.addEventListener("pointercancel", set(false));
+  el.addEventListener("pointerleave", set(false));
+}
+bindTouch("t-left", "left");
+bindTouch("t-right", "right");
+bindTouch("t-drift", "drift");
+bindTouch("t-item", "item");
+
+/* ============================================================================
+ * 12. BOOTSTRAP & MAIN LOOP
+ * ============================================================================ */
+buildRacerSelectUI();
+createRacers(game.selectedIdx);
+populateRBCs();
+populatePlatelets();
+
+let lastTs = performance.now();
+function frame(ts) {
+  const dt = Math.min((ts - lastTs) * 0.001, 0.05);
+  lastTs = ts;
+  stepSimulation(dt);
+  renderScene();
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>
