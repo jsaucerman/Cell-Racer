@@ -19,6 +19,7 @@ A 3D Mario Kart-style immune cell racing game built with zero-dependency WebGL2 
 - **Steer:** `A` / `D` or `←` / `→`
 - **Hop & Drift Mini-Turbo:** Hold `Space` or `Shift` while turning, release to boost
 - **Use Bio-Item:** `E`, `F`, `X`, or `Enter`
+- **Pause / Resume:** `Esc` or `P` (or the `⏸` button in the HUD)
 - **Camera POV / Mute / Restart:** `C` / `M` / `R`
 - **Mobile / Touch:** On-screen steering, drift, and item buttons appear automatically
 
