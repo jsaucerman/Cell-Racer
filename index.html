@@ -1828,37 +1828,38 @@ const sfx = new SoundFX();
  * ============================================================================ */
 class VascularTrack {
   constructor() {
-    // 15 control points forming a smooth closed 3D vascular circuit with a wide,
-    // clean Stage 2 capillary bed for 3 consecutive ~30° splits (1->2->4->8) and 3 merges (8->4->2->1).
+    // 15 control points forming a smooth COUNTER-CLOCKWISE closed 3D vascular circuit:
+    // Stage 1 Aortic Archway (North -> curving Left/West) -> Stage 2 Capillary Canyon (1->2->4->8->4->2->1 on West)
+    // -> Stage 3 Venous Return Tunnel (sweeping wide East) -> Stage 4 Coronary Bend (East -> Home Stretch).
     // [x, y, z, bankRad, radius, zoneId(0=Aortic,1=Capillary,2=Venous,3=Coronary)]
     this.controlPts = [
-      [   0,   0,    0,  0.00, 14.0, 0], // 0  Start/Finish — Stage 1: Aortic Archway
-      [   0,   4,  -88,  0.04, 14.0, 0], // 1  Aortic Climb
-      [  48,  15, -168,  0.22, 14.0, 0], // 2  Aortic Arch East
-      [ 135,  22, -196,  0.14, 13.8, 0], // 3  Pre-Split 1 Crest
-      [ 212,  10, -142,  0.10, 13.6, 1], // 4  Stage 2: Capillary Canyon (Split 1 -> 2)
-      [ 236,  -8,  -55,  0.03, 13.6, 1], // 5  Split 2 -> 4 -> 8 Capillaries
-      [ 228, -18,   38, -0.03, 13.6, 1], // 6  8-Capillary Core
-      [ 216, -22,  128,  0.05, 13.6, 1], // 7  Merge 1 -> 4 -> 2
-      [ 162, -18,  204,  0.14, 14.2, 2], // 8  Stage 3: Venous Return Tunnel (Merge 3 -> 1)
-      [  72, -10,  256,  0.14, 15.2, 2], // 9  Venous Sweeper
-      [ -32,  -4,  280,  0.10, 16.0, 2], // 10 Deep Venous Straight (widest cathedral vein)
-      [-118,   8,  244,  0.20, 14.8, 2], // 11 Pulmonary Ascent
-      [-148,  16,  168,  0.24, 13.8, 3], // 12 Stage 4: Coronary Bend
-      [ -90,  10,  110, -0.14, 13.6, 3], // 13 Final Chicane
-      [ -18,   2,   70, -0.06, 14.0, 3]  // 14 Home Stretch Entry
+      [    0,   0,    0,  0.00, 14.0, 0], // 0  Start/Finish — Stage 1: Aortic Archway
+      [    0,   4,  -88, -0.04, 14.0, 0], // 1  Aortic Climb
+      [  -48,  15, -168, -0.22, 14.0, 0], // 2  Aortic Arch West (curving Left — CCW!)
+      [ -135,  22, -196, -0.14, 13.8, 0], // 3  Pre-Split 1 Crest
+      [ -212,  10, -142, -0.10, 13.6, 1], // 4  Stage 2: Capillary Canyon (Split 1 -> 2)
+      [ -236,  -8,  -55, -0.03, 13.6, 1], // 5  Split 2 -> 4 -> 8 Capillaries
+      [ -228, -18,   38,  0.03, 13.6, 1], // 6  8-Capillary Core
+      [ -216, -22,  128, -0.05, 13.6, 1], // 7  Merge 1 -> 4 -> 2
+      [ -162, -18,  204, -0.14, 14.2, 2], // 8  Stage 3: Venous Return Tunnel (Merge 3 -> 1)
+      [  -72, -10,  256, -0.14, 15.2, 2], // 9  Venous Sweeper East
+      [   32,  -4,  280, -0.10, 16.0, 2], // 10 Deep Venous Straight (widest cathedral vein)
+      [  118,   8,  244, -0.20, 14.8, 2], // 11 Pulmonary Ascent
+      [  148,  16,  168, -0.24, 13.8, 3], // 12 Stage 4: Coronary Bend
+      [   90,  10,  110,  0.14, 13.6, 3], // 13 Final Chicane
+      [   18,   2,   70,  0.06, 14.0, 3]  // 14 Home Stretch Entry
     ];
 
     // Exact 3-level binary tree split/merge schedule (normalized s / totalLength)
-    // Generous straight approach necks before Split 2 & Split 3 so every fork is unmistakable!
+    // Generous straight approach necks before every Split & Merge so all 6 junctions are unmistakable!
     // 1 -> 2 (S1) -> 4 (S2) -> 8 (S3) parallel capillaries -> 4 (M1) -> 2 (M2) -> 1 (M3)
     this.tree = {
       S1_S: 0.190, S1_E: 0.240, O1: 30.0,
       S2_S: 0.260, S2_E: 0.302, O2: 15.5,
       S3_S: 0.320, S3_E: 0.354, O3:  7.8,
-      M1_S: 0.414, M1_E: 0.448,
-      M2_S: 0.466, M2_E: 0.508,
-      M3_S: 0.526, M3_E: 0.576,
+      M1_S: 0.416, M1_E: 0.448,
+      M2_S: 0.468, M2_E: 0.506,
+      M3_S: 0.526, M3_E: 0.574,
       R_L1: 9.4, R_L2: 6.4, R_L3: 4.1
     };
 
@@ -1867,8 +1868,9 @@ class VascularTrack {
     this.boostPads = [];
     this.itemBoxes = [];
     this.ramps = [];
-    this.carinas = { s1: 0.212, s2: 0.281, s3: 0.338 };
+    this.carinas = { s1: 0.212, s2: 0.281, s3: 0.338, m1: 0.428, m2: 0.487, m3: 0.553 };
     this.forkBeacons = [];
+    this.mergeBeacons = [];
     this.buildSpline(620);
     this.buildForkBeacons();
     this.populateTrackFeatures();
@@ -2163,11 +2165,11 @@ class VascularTrack {
     return { pos, right, up, back, forward, radius: sp.radius, curv: sp.curv, zoneMix: sp.zoneMix, bp: sp.bp };
   }
 
-  // Precompute exact carina crossing fractions & 3D beacon placements for all 7 Y-splits (1 + 2 + 4)
+  // Precompute exact carina crossing fractions & 3D beacon placements for all 7 Y-splits (1+2+4) AND all 7 Y-merges (4+2+1)
   buildForkBeacons() {
     const tr = this.tree;
     const L = this.totalLength;
-    const bisect = (fA, fB, level) => {
+    const bisectSplit = (fA, fB, level) => {
       let lo = fA, hi = fB;
       for (let k = 0; k < 14; k++) {
         const mid = 0.5 * (lo + hi);
@@ -2177,17 +2179,30 @@ class VascularTrack {
       }
       return 0.5 * (lo + hi);
     };
-    const c1 = bisect(tr.S1_S, tr.S1_E, 1);
-    const c2 = bisect(tr.S2_S, tr.S2_E, 2);
-    const c3 = bisect(tr.S3_S, tr.S3_E, 3);
-    this.carinas = { s1: c1, s2: c2, s3: c3 };
+    const bisectMerge = (fA, fB, level) => {
+      let lo = fA, hi = fB;
+      for (let k = 0; k < 14; k++) {
+        const mid = 0.5 * (lo + hi);
+        const sp = this.sampleBranchAt(mid * L, 0);
+        const d = (sp.bp.jLevel === level) ? sp.bp.jSep : Infinity;
+        if (d > sp.radius) lo = mid; else hi = mid;
+      }
+      return 0.5 * (lo + hi);
+    };
+    const c1 = bisectSplit(tr.S1_S, tr.S1_E, 1);
+    const c2 = bisectSplit(tr.S2_S, tr.S2_E, 2);
+    const c3 = bisectSplit(tr.S3_S, tr.S3_E, 3);
+    const m1 = bisectMerge(tr.M1_S, tr.M1_E, 3);
+    const m2 = bisectMerge(tr.M2_S, tr.M2_E, 2);
+    const m3 = bisectMerge(tr.M3_S, tr.M3_E, 1);
+    this.carinas = { s1: c1, s2: c2, s3: c3, m1, m2, m3 };
 
     this.forkBeacons = [];
-    const addLevel = (frac, level, parentPaths) => {
+    this.mergeBeacons = [];
+    const addSplitLevel = (frac, level, parentPaths) => {
       for (const pid of parentPaths) {
         const sp = this.sampleBranchAt(frac * L, pid, level - 1);
         const spTrue = this.sampleBranchAt(frac * L, pid);
-        // Place the bioluminescent Y-splitter beacon right on the carina nose
         this.forkBeacons.push({
           level,
           frac,
@@ -2199,9 +2214,28 @@ class VascularTrack {
         });
       }
     };
-    addLevel(c1, 1, [0]);
-    addLevel(c2, 2, [0, 4]);
-    addLevel(c3, 3, [0, 2, 4, 6]);
+    addSplitLevel(c1, 1, [0]);
+    addSplitLevel(c2, 2, [0, 4]);
+    addSplitLevel(c3, 3, [0, 2, 4, 6]);
+
+    const addMergeLevel = (frac, level, parentPaths) => {
+      for (const pid of parentPaths) {
+        const sp = this.sampleBranchAt(frac * L, pid, level - 1);
+        const spTrue = this.sampleBranchAt(frac * L, pid);
+        this.mergeBeacons.push({
+          level,
+          frac,
+          pos: sp.pos,
+          right: sp.trunkR,
+          up: sp.trunkU,
+          back: v3Scale(sp.trunkT, -1),
+          radius: spTrue.radius
+        });
+      }
+    };
+    addMergeLevel(m1, 3, [0, 2, 4, 6]);
+    addMergeLevel(m2, 2, [0, 4]);
+    addMergeLevel(m3, 1, [0]);
   }
 
   zoneInfo(s) {
@@ -2226,18 +2260,18 @@ class VascularTrack {
     // Glowing plasma boost pads (trunk + strategic alternative branch paths!)
     const boostSpecs = [
       [0.06,  0.00, 0],
-      [0.15,  0.32, 0],
+      [0.15, -0.32, 0],
       [0.250, 0.00, 0], // Level-1 Left arteriole (straight neck before Split 2)
       [0.250, 0.00, 4], // Level-1 Right arteriole (straight neck before Split 2)
       [0.382, 0.00, 0], // Alternate 8-capillary boost lanes
       [0.382, 0.00, 2],
       [0.382, 0.00, 5],
       [0.382, 0.00, 7],
-      [0.486, 0.00, 0], // Level-2 merge venule boosts
-      [0.486, 0.00, 6],
+      [0.458, 0.00, 0], // Level-2 merge approach necks
+      [0.458, 0.00, 6],
       [0.63,  0.00, 0],
-      [0.74,  0.30, 0],
-      [0.85, -0.25, 0],
+      [0.74, -0.30, 0],
+      [0.85,  0.25, 0],
       [0.94,  0.00, 0]
     ];
     this.boostPads = boostSpecs.map(([f, lat, branchPath]) => ({ s: f * L, lat, branchPath }));
@@ -3315,6 +3349,41 @@ function buildSharedMeshes(gl) {
     }
   }
 
+  // Bioluminescent Y-Merge Confluence Beacon (normalized to vessel radius = 1)
+  // Vertical carina crest + glowing portal arches over BOTH incoming mouths + converging chevrons streaming into the wider vessel!
+  const mergeB = new MeshBuilder();
+  const mCrestCol = [0.30, 0.98, 1.0];
+  const mGoldCol  = [1.0, 0.88, 0.44];
+  // Vertical glowing endothelial carina crest where the two inner walls meet & open
+  mergeB.addCylinderAB([0, -0.80, -0.05], [0, 0.68, -0.05], 0.06, 0.06, 8, mCrestCol);
+  mergeB.addSphere(0, -0.26, -0.08, 0.12, 0.12, 0.12, 8, 6, [1.0, 0.96, 0.76]);
+
+  // Glowing portal arches framing BOTH Left (x=-1) and Right (x=+1) incoming vessel mouths
+  const mArchSegs = 12;
+  for (const sgn of [-1, 1]) {
+    const cx = sgn * 1.0;
+    for (let i = 0; i < mArchSegs; i++) {
+      const a0 = -0.32 + (i / mArchSegs) * (Math.PI + 0.64);
+      const a1 = -0.32 + ((i + 1) / mArchSegs) * (Math.PI + 0.64);
+      const p0 = [cx + Math.cos(a0) * 0.92, Math.sin(a0) * 0.92, 0.05];
+      const p1 = [cx + Math.cos(a1) * 0.92, Math.sin(a1) * 0.92, 0.05];
+      mergeB.addCylinderAB(p0, p1, 0.042, 0.042, 6, i % 2 === 0 ? mCrestCol : mGoldCol, false);
+    }
+    // Converging plasma chevrons streaming IN from each side-mouth toward the merged centerline (-Z)
+    for (let k = 0; k < 2; k++) {
+      const zTail = 0.05 - k * 0.48;
+      const zTip  = zTail - 0.36;
+      const xTail = sgn * (0.86 - k * 0.28);
+      const xTip  = sgn * (0.44 - k * 0.24);
+      const yRow  = -0.52 + k * 0.04;
+      mergeB.addCylinderAB([xTail, yRow + 0.11, zTail], [xTip, yRow, zTip], 0.040, 0.030, 6, mGoldCol);
+      mergeB.addCylinderAB([xTail, yRow - 0.11, zTail], [xTip, yRow, zTip], 0.040, 0.030, 6, mGoldCol);
+    }
+  }
+  // Forward merged stream chevron downstream of confluence
+  mergeB.addCylinderAB([-0.26, -0.68, -0.96], [0, -0.68, -1.32], 0.045, 0.035, 6, mCrestCol);
+  mergeB.addCylinderAB([ 0.26, -0.68, -0.96], [0, -0.68, -1.32], 0.045, 0.035, 6, mCrestCol);
+
   return {
     rbc: rbcB.upload(gl),
     itemBox: itemB.upload(gl),
@@ -3326,7 +3395,8 @@ function buildSharedMeshes(gl) {
     sphere: sphB.upload(gl),
     slipstream: slipB.upload(gl),
     ring: ringB.upload(gl),
-    forkBeacon: forkB.upload(gl)
+    forkBeacon: forkB.upload(gl),
+    mergeBeacon: mergeB.upload(gl)
   };
 }
 
@@ -4002,7 +4072,7 @@ function updateRacer(r, dt, leaderProg) {
     keys.driftQueued = false;
     prevDriftKey = wantDrift;
 
-    // Brief Lap-1 cues for all 3 consecutive capillary bifurcations
+    // Brief Lap-1 cues for all 3 capillary bifurcations & all 3 venous confluences
     if (r.lap <= 1) {
       if (r.lastForkAlert < 1 && fracNow >= tr.S1_S - 0.016 && fracNow < tr.S1_S) {
         r.lastForkAlert = 1;
@@ -4013,6 +4083,15 @@ function updateRacer(r, dt, leaderProg) {
       } else if (r.lastForkAlert < 3 && fracNow >= tr.S3_S - 0.014 && fracNow < tr.S3_S) {
         r.lastForkAlert = 3;
         showAlert("FORK 3/3 • STEER ◄ OR ►", 1.15);
+      } else if (r.lastForkAlert < 4 && fracNow >= tr.M1_S - 0.012 && fracNow < tr.M1_S) {
+        r.lastForkAlert = 4;
+        showAlert("MERGE 1/3 • CONFLUENCE", 1.05);
+      } else if (r.lastForkAlert < 5 && fracNow >= tr.M2_S - 0.012 && fracNow < tr.M2_S) {
+        r.lastForkAlert = 5;
+        showAlert("MERGE 2/3 • CONFLUENCE", 1.05);
+      } else if (r.lastForkAlert < 6 && fracNow >= tr.M3_S - 0.012 && fracNow < tr.M3_S) {
+        r.lastForkAlert = 6;
+        showAlert("MERGE 3/3 • VENOUS RETURN", 1.15);
       }
     }
   } else {
@@ -4462,6 +4541,10 @@ function updateCamera(dt) {
   // so BOTH Left and Right diverging branches are symmetrically framed in full view!
   let lookMaxLevel = 3;
   let lookBlend = 1.0;
+  let mergeGlance = 0.0;
+  let mergeTargetLevel = 3;
+  let mergeSide = 0;
+
   if (fracNow >= tr.S1_S - 0.045 && fracNow < c.s1 + 0.008) {
     lookMaxLevel = 0;
     lookBlend = track._sstep(c.s1 - 0.008, c.s1 + 0.008, fracNow);
@@ -4471,29 +4554,55 @@ function updateCamera(dt) {
   } else if (fracNow >= tr.S2_E && fracNow < c.s3 + 0.008) {
     lookMaxLevel = 2;
     lookBlend = track._sstep(c.s3 - 0.008, c.s3 + 0.008, fracNow);
+  } else if (fracNow >= tr.M1_S - 0.014 && fracNow <= tr.M1_E + 0.006) {
+    // Gently glance across Merge 1 (8->4) so the joining sibling mouth & converging stream fill view!
+    const up = track._sstep(tr.M1_S - 0.014, c.m1, fracNow);
+    const dn = 1.0 - track._sstep(c.m1 + 0.004, tr.M1_E + 0.006, fracNow);
+    mergeGlance = Math.min(up, dn);
+    mergeTargetLevel = 2;
+    mergeSide = (bp & 1) ? 1 : -1;
+  } else if (fracNow >= tr.M2_S - 0.014 && fracNow <= tr.M2_E + 0.006) {
+    const up = track._sstep(tr.M2_S - 0.014, c.m2, fracNow);
+    const dn = 1.0 - track._sstep(c.m2 + 0.004, tr.M2_E + 0.006, fracNow);
+    mergeGlance = Math.min(up, dn);
+    mergeTargetLevel = 1;
+    mergeSide = (bp & 2) ? 1 : -1;
+  } else if (fracNow >= tr.M3_S - 0.016 && fracNow <= tr.M3_E + 0.006) {
+    const up = track._sstep(tr.M3_S - 0.016, c.m3, fracNow);
+    const dn = 1.0 - track._sstep(c.m3 + 0.004, tr.M3_E + 0.006, fracNow);
+    mergeGlance = Math.min(up, dn);
+    mergeTargetLevel = 0;
+    mergeSide = (bp & 4) ? 1 : -1;
   }
 
   const aheadDist = clamp(spNowCam.radius * 1.48, 12.0, 18.0);
   const fAheadBranch = track.surfaceFrame(player.s + aheadDist, player.lat * 0.55, 1.4, bp, 3);
-  const fAheadPos = lookMaxLevel < 3
+  let fAheadPos = lookMaxLevel < 3
     ? v3Lerp(track.surfaceFrame(player.s + aheadDist, 0, 1.4, bp, lookMaxLevel).pos, fAheadBranch.pos, lookBlend)
     : fAheadBranch.pos;
 
+  if (mergeGlance > 0.001) {
+    // Aim gently across the confluence toward the merged parent axis + joining sibling opening
+    const fAheadMerge = track.surfaceFrame(player.s + aheadDist * 0.92, -mergeSide * 0.25, 1.4, bp, mergeTargetLevel);
+    fAheadPos = v3Lerp(fAheadPos, fAheadMerge.pos, mergeGlance * 0.72);
+  }
+
   const radScale = clamp(spNowCam.radius / 14.0, 0.72, 1.04);
   const boostPull = player.boostTimer > 0 ? 1.6 : 0;
-  const backDist = ((game.closeCam ? 7.2 : 10.2) * radScale) + boostPull;
+  const mergePull = mergeGlance * 1.4;
+  const backDist = ((game.closeCam ? 7.2 : 10.2) * radScale) + boostPull + mergePull;
   const spBack = track.sampleBranchAt(player.s - backDist, bp, lookMaxLevel < 3 && lookBlend < 0.5 ? lookMaxLevel : 3);
   const rawUp = ((game.closeCam ? 3.2 : 4.3) * clamp(spBack.radius / 13.8, 0.68, 1.04)) + player.h * 0.15;
   const upHeight = Math.min(rawUp, spBack.radius * 0.56);
 
-  // Keep camera comfortably inside the curved blood vessel (and centered in open fork chambers)
+  // Keep camera comfortably inside the curved blood vessel (centered in splits; slight outer-wall offset in merges for wide sightline)
   const latLimit = clamp(spBack.radius / 9.2, 0.36, 0.70);
   let camLat;
   if (spNowCam.bp.jKind === "split" && spNowCam.bp.jSep < spNowCam.radius * 0.74) {
     const xParent = spNowCam.bp.jSide * spNowCam.bp.jSep + spNowCam.radius * Math.sin(player.lat * 0.88);
     camLat = clamp((xParent / spNowCam.radius) * 0.45, -latLimit, latLimit);
   } else {
-    camLat = clamp(player.lat * 0.62, -latLimit, latLimit);
+    camLat = clamp(player.lat * 0.62 + mergeSide * mergeGlance * 0.28, -latLimit, latLimit);
   }
   const fBack = track.surfaceFrame(player.s - backDist, camLat, upHeight, bp, lookMaxLevel < 3 && lookBlend < 0.5 ? lookMaxLevel : 3);
   let desiredPos = fBack.pos;
@@ -4505,7 +4614,7 @@ function updateCamera(dt) {
       (Math.random() - 0.5) * game.camShake * 1.1
     ]);
   }
-  const desiredTarget = v3Lerp(v3Add(f.pos, v3Scale(f.up, 1.6)), fAheadPos, lookMaxLevel < 3 ? 0.55 : 0.45);
+  const desiredTarget = v3Lerp(v3Add(f.pos, v3Scale(f.up, 1.6)), fAheadPos, (lookMaxLevel < 3 || mergeGlance > 0.05) ? 0.56 : 0.45);
   const desiredUp = v3Norm(v3Lerp(spBack.U, f.up, 0.18));
 
   const smooth = Math.min(1, dt * 11.0);
@@ -4513,7 +4622,7 @@ function updateCamera(dt) {
   game.camTarget = v3Lerp(game.camTarget, desiredTarget, Math.min(1, dt * 13.0));
   game.camUp = v3Norm(v3Lerp(game.camUp, desiredUp, Math.min(1, dt * 8.0)));
 
-  const targetFov = (game.closeCam ? 68 : 63) + (player.boostTimer > 0 ? 13 : clamp((player.speed - 45) * 0.18, 0, 7));
+  const targetFov = (game.closeCam ? 68 : 63) + (player.boostTimer > 0 ? 13 : clamp((player.speed - 45) * 0.18, 0, 7)) + mergeGlance * 4.5;
   game.camFov = lerp(game.camFov, targetFov, Math.min(1, dt * 7));
 }
 
@@ -4929,6 +5038,15 @@ function renderScene() {
     const sc = fb.radius;
     const m = mat4FromBasis(fb.pos, fb.right, fb.up, fb.back, sc, sc, sc);
     drawMesh(sharedMeshes.forkBeacon, m, [1.0, 0.98, 0.90], [forkPulse * 0.62, forkPulse * 0.85, forkPulse * 0.72], 0.88, 56, 0.9);
+  }
+
+  // Glowing Bioluminescent Y-Merge Confluence Portals & Converging Chevrons at all 7 merge junctions (4 + 2 + 1)
+  const mergePulse = 0.56 + 0.30 * Math.sin(game.time * 6.4 + 1.2);
+  for (const mb of track.mergeBeacons) {
+    if (!isNear(mb.pos, 200)) continue;
+    const sc = mb.radius;
+    const m = mat4FromBasis(mb.pos, mb.right, mb.up, mb.back, sc, sc, sc);
+    drawMesh(sharedMeshes.mergeBeacon, m, [0.92, 1.0, 1.0], [mergePulse * 0.36, mergePulse * 0.88, mergePulse * 0.96], 0.90, 60, 0.95);
   }
 
   // Glowing Bioluminescent Boost Flow Chevrons on Vessel Floor
