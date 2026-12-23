@@ -948,7 +948,7 @@
     <div class="title-block">
       <div class="title-kicker">3D Vascular Circuit • 3 Laps</div>
       <h1 class="game-title">CELL RACER</h1>
-      <p class="title-sub">Choose your immune cell racer, drift through pulsing arteries &amp; veins, and dodge streaming red blood cells!</p>
+      <p class="title-sub">Choose your cell racer, drift through pulsing arteries &amp; veins, and dodge streaming red blood cells!</p>
       <div class="mode-tabs">
         <button type="button" class="mode-tab active" id="tab-solo">Solo Race</button>
         <button type="button" class="mode-tab" id="tab-online">Online Multiplayer (2–4P)</button>
@@ -1092,16 +1092,16 @@ const RACER_DEFS = [
     phys: { maxSpeed: 58.5, accel: 29, turnRate: 2.08, driftCharge: 0.95, stunScale: 0.78, mass: 0.98 }
   },
   {
-    id: "bcell",
-    name: "B Cell",
-    tag: "Antibody Ace • Turbo",
-    bio: "Crowned with branching Y-shaped antibodies. Explosive acceleration & rapid hydrodynamic turbos.",
-    icon: "🎯",
-    swatchBg: "linear-gradient(135deg, #ff99c2, #e03a7a)",
-    bodyColor: [1.0, 0.54, 0.72],
-    nucleusColor: [0.58, 0.14, 0.38],
-    wakeColor: [1.0, 0.56, 0.84],
-    mapColor: "#ff66a8",
+    id: "bacteria",
+    name: "Bacteria",
+    tag: "E. coli • Flagellar Turbo",
+    bio: "Rod-shaped E. coli bacillus with helical spinning flagella & pili. Explosive acceleration & rapid turbos.",
+    icon: "🦠",
+    swatchBg: "linear-gradient(135deg, #a8ff78, #1fa855)",
+    bodyColor: [0.42, 0.94, 0.44],
+    nucleusColor: [0.12, 0.44, 0.18],
+    wakeColor: [0.50, 1.0, 0.56],
+    mapColor: "#52ff6e",
     stats: { speed: 3, accel: 5, handling: 5, weight: 3 },
     phys: { maxSpeed: 54.0, accel: 41, turnRate: 2.55, driftCharge: 1.28, stunScale: 0.95, mass: 0.95 }
   }
@@ -3233,20 +3233,166 @@ function buildRacerMeshes(gl, def) {
     return { opaque: opaque.upload(gl), membrane: membrane.upload(gl), membraneAlpha: 0.56, wobble: 0.082 };
   }
 
-  // B Cell (Luminous coral-rose lymphocyte studded with 18 branching Y-shaped antibodies!)
-  const cRad = 1.22;
-  opaque.addOrganicCell(0, cy, 0.02, 0.68, 0.66, 0.66, 18, 14, nc, 0.05, 3.6, 7.1);
-  const bVes = fibSphereDirs(12);
-  for (const d of bVes) {
-    opaque.addSphere(d[0]*0.85, cy + d[1]*0.84, d[2]*0.85, 0.085, 0.085, 0.085, 6, 5, [1.0, 0.86, 0.62]);
+  // Bacteria — Realistic 3D E. coli Bacillus (rod-shaped emerald capsule, supercoiled nucleoid,
+  // circular plasmids, ribosomes, radiating pili/fimbriae, and spinning peritrichous helical flagella!)
+  const rCap = 0.68;
+  const halfL = 0.88; // Total capsule length = 2*(0.88 + 0.68) = 3.12 along Z (-Z forward, +Z trailing)
+
+  // 1. Translucent Organic Rod-Shaped Capsule Envelope (smooth hemispherical poles + subtle ripples)
+  const segU = 24, segV = 22;
+  const capGrid = [];
+  for (let i = 0; i <= segV; i++) {
+    const t = i / segV;
+    let zLocal, radLocal, poleFade;
+    if (t < 0.28) {
+      const a = (t / 0.28) * (Math.PI * 0.5);
+      zLocal = -halfL - rCap * Math.cos(a);
+      radLocal = rCap * Math.sin(a);
+      poleFade = Math.sin(a);
+    } else if (t <= 0.72) {
+      const u = (t - 0.28) / 0.44;
+      zLocal = -halfL + u * (halfL * 2);
+      radLocal = rCap;
+      poleFade = 1.0;
+    } else {
+      const a = ((t - 0.72) / 0.28) * (Math.PI * 0.5);
+      zLocal = halfL + rCap * Math.sin(a);
+      radLocal = rCap * Math.cos(a);
+      poleFade = Math.cos(a);
+    }
+    const row = [];
+    for (let j = 0; j <= segU; j++) {
+      const phi = (j / segU) * Math.PI * 2;
+      const cp = Math.cos(phi), sp = Math.sin(phi);
+      const rip = 1.0 + poleFade * 0.035 * Math.sin(zLocal * 4.8 + phi * 3.0) * Math.cos(zLocal * 3.1 - phi * 2.0);
+      row.push({ p: [cp * radLocal * rip, cy + sp * radLocal * rip, zLocal], n: [0, 0, 0] });
+    }
+    capGrid.push(row);
   }
-  const abDirs = fibSphereDirs(18);
-  for (const d of abDirs) {
-    const origin = [d[0]*cRad*0.94, cy + d[1]*cRad*0.94, d[2]*cRad*0.94];
-    opaque.addYAntibodyDir(origin, d, 0.62, [1.0, 0.88, 0.68]);
+  for (let i = 0; i < segV; i++) {
+    for (let j = 0; j < segU; j++) {
+      const a = capGrid[i][j], b = capGrid[i][j + 1], c = capGrid[i + 1][j], d = capGrid[i + 1][j + 1];
+      const addN = (p1, p2, p3) => {
+        const fn = v3Cross(v3Sub(p2.p, p1.p), v3Sub(p3.p, p1.p));
+        for (const q of [p1, p2, p3]) { q.n[0] += fn[0]; q.n[1] += fn[1]; q.n[2] += fn[2]; }
+      };
+      if (i > 0) addN(a, c, b);
+      if (i < segV - 1) addN(b, c, d);
+    }
   }
-  membrane.addOrganicCell(0, cy, 0, cRad, cRad * 0.98, cRad, 26, 18, bc, 0.065, 4.6, 8.4);
-  return { opaque: opaque.upload(gl), membrane: membrane.upload(gl), membraneAlpha: 0.48, wobble: 0.048 };
+  for (let i = 0; i <= segV; i++) {
+    if (i === 0) {
+      for (let j = 0; j <= segU; j++) capGrid[i][j].n = [0, 0, -1];
+    } else if (i === segV) {
+      for (let j = 0; j <= segU; j++) capGrid[i][j].n = [0, 0, 1];
+    } else {
+      const f0 = capGrid[i][0].n, fl = capGrid[i][segU].n;
+      const sn = v3Norm([f0[0] + fl[0], f0[1] + fl[1], f0[2] + fl[2]]);
+      capGrid[i][0].n = sn; capGrid[i][segU].n = sn;
+      for (let j = 1; j < segU; j++) capGrid[i][j].n = v3Norm(capGrid[i][j].n);
+    }
+  }
+  for (let i = 0; i < segV; i++) {
+    for (let j = 0; j < segU; j++) {
+      const v00 = capGrid[i][j], v01 = capGrid[i][j + 1], v10 = capGrid[i + 1][j], v11 = capGrid[i + 1][j + 1];
+      if (i > 0) membrane.pushTri(v00.p, v10.p, v01.p, v00.n, v10.n, v01.n, bc);
+      if (i < segV - 1) membrane.pushTri(v01.p, v10.p, v11.p, v01.n, v10.n, v11.n, bc);
+    }
+  }
+
+  // 2. Supercoiled Internal Chromosomal Nucleoid DNA + Circular Plasmids + Ribosomes
+  const nucSteps = 26;
+  const nucPts = [];
+  for (let i = 0; i <= nucSteps; i++) {
+    const u = i / nucSteps;
+    const z = -0.82 + u * 1.64;
+    const ang = u * Math.PI * 5.2;
+    const rx = 0.25 * Math.sin(u * Math.PI) + 0.08;
+    const ry = 0.22 * Math.cos(u * Math.PI * 1.5) * Math.sin(u * Math.PI) + 0.09;
+    nucPts.push([Math.cos(ang) * rx, cy + Math.sin(ang) * ry, z]);
+  }
+  for (let i = 0; i < nucSteps; i++) {
+    const cN = i % 3 === 0 ? [0.22, 0.62, 0.24] : nc;
+    opaque.addCylinderAB(nucPts[i], nucPts[i + 1], 0.11, 0.105, 7, cN, true);
+  }
+  // Two luminous circular plasmid DNA rings near front & rear poles
+  for (const [px, py, pz] of [[-0.22, cy + 0.16, -0.78], [0.24, cy - 0.12, 0.72]]) {
+    const pSegs = 10, pr = 0.14;
+    for (let k = 0; k < pSegs; k++) {
+      const a0 = (k / pSegs) * Math.PI * 2, a1 = ((k + 1) / pSegs) * Math.PI * 2;
+      opaque.addCylinderAB(
+        [px + Math.cos(a0) * pr, py + Math.sin(a0) * pr, pz],
+        [px + Math.cos(a1) * pr, py + Math.sin(a1) * pr, pz],
+        0.028, 0.028, 5, [0.76, 1.0, 0.34], false
+      );
+    }
+  }
+  // Cytoplasmic ribosome granules
+  for (let i = 0; i < 20; i++) {
+    const z = -0.95 + ((i * 0.6180339) % 1) * 1.90;
+    const ang = i * 2.39996;
+    const rr = 0.36 + (i % 3) * 0.07;
+    opaque.addSphere(Math.cos(ang) * rr, cy + Math.sin(ang) * rr, z, 0.062, 0.062, 0.062, 6, 4, [0.78, 1.0, 0.56]);
+  }
+
+  // 3. Delicate Surface Fimbriae / Pili Bristles Around the Rod Capsule
+  const piliCol = [0.76, 1.0, 0.66];
+  for (let ring = 0; ring < 5; ring++) {
+    const z = -0.82 + (ring / 4) * 1.64;
+    const count = 6;
+    for (let k = 0; k < count; k++) {
+      const ang = (k / count) * Math.PI * 2 + ring * 0.52;
+      const dx = Math.cos(ang), dy = Math.sin(ang);
+      const base = [dx * rCap * 0.94, cy + dy * rCap * 0.94, z];
+      const tip  = [dx * (rCap + 0.30), cy + dy * (rCap + 0.30), z + (ring % 2 === 0 ? 0.08 : -0.05)];
+      opaque.addTaperedTendril(base, tip, 0.032, 0.013, 5, piliCol);
+    }
+  }
+  // Polar pili on front nose cap
+  for (let k = 0; k < 5; k++) {
+    const ang = (k / 5) * Math.PI * 2;
+    const dx = Math.cos(ang) * 0.52, dy = Math.sin(ang) * 0.52, dz = -0.85;
+    const n = v3Norm([dx, dy, dz]);
+    const base = [n[0] * rCap * 0.94, cy + n[1] * rCap * 0.94, -halfL + n[2] * rCap * 0.94];
+    const tip  = [n[0] * (rCap + 0.28), cy + n[1] * (rCap + 0.28), -halfL + n[2] * (rCap + 0.28)];
+    opaque.addTaperedTendril(base, tip, 0.030, 0.012, 5, piliCol);
+  }
+
+  // 4. Spinning Helical Peritrichous Flagella Bundle (local origin at rear pole, streaming along +Z!)
+  const flagella = new MeshBuilder();
+  const flagCount = 6;
+  const flagSegs = 16;
+  const flagLen = 2.45;
+  for (let f = 0; f < flagCount; f++) {
+    const aBase = (f / flagCount) * Math.PI * 2;
+    const phase = f * 1.05;
+    const colF = f % 2 === 0 ? [0.68, 1.0, 0.48] : [0.84, 1.0, 0.58];
+    let prevP = [Math.cos(aBase) * 0.28, Math.sin(aBase) * 0.28, -0.05];
+    for (let s = 1; s <= flagSegs; s++) {
+      const u = s / flagSegs;
+      const z = u * flagLen;
+      const swirl = aBase + u * Math.PI * 4.4 + phase;
+      const amp = 0.24 * (1 - u * 0.25) + 0.14 * Math.sin(u * Math.PI);
+      const currP = [
+        Math.cos(aBase) * 0.22 * (1 - u * 0.5) + Math.cos(swirl) * amp,
+        Math.sin(aBase) * 0.22 * (1 - u * 0.5) + Math.sin(swirl) * amp,
+        z
+      ];
+      const r0 = lerp(0.048, 0.016, (s - 1) / flagSegs);
+      const r1 = lerp(0.048, 0.016, u);
+      flagella.addCylinderAB(prevP, currP, r0, r1, 5, colF, s === flagSegs);
+      prevP = currP;
+    }
+  }
+
+  return {
+    opaque: opaque.upload(gl),
+    membrane: membrane.upload(gl),
+    flagella: flagella.upload(gl),
+    flagellaPivot: [0, cy, halfL + rCap * 0.65],
+    membraneAlpha: 0.46,
+    wobble: 0.046
+  };
 }
 
 function buildSharedMeshes(gl) {
@@ -5007,6 +5153,13 @@ function renderScene() {
       em = [0.22, 0.18, 0.08];
     }
     drawMesh(rm.opaque, m, tint, em, 1.0, 54.0, 0.55, rm.wobble * 0.25, r.defIdx * 1.9, 0.0);
+    if (rm.flagella && rm.flagellaPivot) {
+      const [fx, fy, fz] = rm.flagellaPivot;
+      const spinRate = game.mode === "menu" ? 4.2 : (4.5 + r.speed * 0.26 + (r.boostTimer > 0 ? 11.0 : 0));
+      let fm = mat4Mul(m, mat4Translate(fx, fy, fz));
+      fm = mat4Mul(fm, mat4RotateZ(game.time * spinRate));
+      drawMesh(rm.flagella, fm, tint, [em[0] + 0.05, em[1] + 0.14, em[2] + 0.04], 1.0, 62.0, 0.72, 0.032, r.defIdx * 3.1, 0.0);
+    }
   }
 
   // 3. Translucent Pass (Shadows, Glow Chevrons, Slipstreams, Cell Membranes, Boost Rings, Items, Particles)
@@ -5015,11 +5168,13 @@ function renderScene() {
   gl.depthMask(false);
   gl.disable(gl.CULL_FACE);
 
-  // Soft Ground Contact Shadows under Immune Cells & RBCs
+  // Soft Ground Contact Shadows under Cellular Racers & RBCs
   for (const r of game.racers) {
     const sf = track.surfaceFrame(r.s, r.lat, 0.06, r.branchPath);
     const sc = clamp(1.0 - r.h * 0.08, 0.45, 1.0) * (r.def.id === "macrophage" ? 1.2 : 1.0);
-    const sm = mat4FromBasis(sf.pos, sf.right, sf.up, sf.back, 1.55 * sc, 0.04, 1.75 * sc);
+    const sx = (r.def.id === "bacteria" ? 1.05 : 1.55) * sc;
+    const sz = (r.def.id === "bacteria" ? 2.35 : 1.75) * sc;
+    const sm = mat4FromBasis(sf.pos, sf.right, sf.up, sf.back, sx, 0.04, sz);
     drawMesh(sharedMeshes.sphere, sm, [0.06, 0.01, 0.03], [0, 0, 0], 0.34 * sc, 8, 0.0);
   }
   for (const rbc of game.rbcs) {
