@@ -1080,16 +1080,16 @@ const RACER_DEFS = [
   {
     id: "macrophage",
     name: "Macrophage",
-    tag: "Heavy Phagocyte • Tank",
-    bio: "Undulating golden amoeboid pseudopods & kidney nucleus. Shrugs off RBC bumps and bullies rivals.",
+    tag: "Phagocyte • High Speed",
+    bio: "Undulating golden amoeboid pseudopods & kidney nucleus. High top speed with light, buoyant handling.",
     icon: "🛡️",
     swatchBg: "linear-gradient(135deg, #ffe27a, #e67c19)",
     bodyColor: [1.0, 0.76, 0.28],
     nucleusColor: [0.64, 0.26, 0.08],
     wakeColor: [1.0, 0.80, 0.28],
     mapColor: "#ffb833",
-    stats: { speed: 5, accel: 2, handling: 3, weight: 5 },
-    phys: { maxSpeed: 58.5, accel: 29, turnRate: 2.08, driftCharge: 0.95, stunScale: 0.78, mass: 1.55 }
+    stats: { speed: 5, accel: 2, handling: 3, weight: 2 },
+    phys: { maxSpeed: 58.5, accel: 29, turnRate: 2.08, driftCharge: 0.95, stunScale: 0.78, mass: 0.78 }
   },
   {
     id: "bcell",
@@ -1849,10 +1849,12 @@ class VascularTrack {
     ];
     this.samples = [];
     this.totalLength = 0;
+    this.branches = [];
     this.boostPads = [];
     this.itemBoxGroups = [];
     this.ramps = [];
     this.buildSpline(620);
+    this.buildBranches();
     this.populateTrackFeatures();
   }
 
@@ -2020,6 +2022,77 @@ class VascularTrack {
     return this.zoneInfo(s).label;
   }
 
+  buildBranches() {
+    const L = this.totalLength;
+    // 3 consecutive bifurcations as arteries narrow into capillaries,
+    // followed by 3 consecutive confluences merging back into the wide venous return!
+    const specs = [
+      { kind: "split", order: 1, frac: 0.205, side:  1, radFrac: 0.56, len: 56 },
+      { kind: "split", order: 2, frac: 0.252, side: -1, radFrac: 0.58, len: 46 },
+      { kind: "split", order: 3, frac: 0.298, side:  1, radFrac: 0.62, len: 38 },
+      { kind: "merge", order: 3, frac: 0.435, side:  1, radFrac: 0.62, len: 38 },
+      { kind: "merge", order: 2, frac: 0.482, side: -1, radFrac: 0.58, len: 46 },
+      { kind: "merge", order: 1, frac: 0.530, side:  1, radFrac: 0.56, len: 56 }
+    ];
+
+    this.branches = specs.map((spec) => {
+      const s0 = spec.frac * L;
+      const sp = this.sampleAt(s0);
+      const phi = spec.side > 0 ? -0.18 : (-Math.PI + 0.18);
+      const radialDir = v3Norm(v3Add(v3Scale(sp.R, Math.cos(phi)), v3Scale(sp.U, Math.sin(phi))));
+      const dirT = spec.kind === "split" ? 1 : -1;
+      const rB = sp.radius * spec.radFrac;
+      const anchor = v3Add(sp.pos, v3Scale(radialDir, sp.radius * 0.68));
+
+      const steps = 18;
+      const pts = [];
+      for (let i = 0; i <= steps; i++) {
+        const u = i / steps;
+        const dist = u * spec.len;
+        const fwd = dirT * (dist * 0.72 - u * u * spec.len * 0.14);
+        const lat = dist * 0.74 + u * u * spec.len * 0.18;
+        const up = Math.sin(u * Math.PI) * 1.1;
+        const p = v3Add(anchor, v3Add(
+          v3Scale(sp.T, fwd),
+          v3Add(v3Scale(radialDir, lat), v3Scale(sp.U, up))
+        ));
+        // Flared ostium collar at u=0..0.18 seamlessly seals the carved main-wall portal
+        const collar = u < 0.18 ? (1.26 - 0.26 * (u / 0.18) * (u / 0.18) * (3 - 2 * (u / 0.18))) : (1.0 - 0.18 * ((u - 0.18) / 0.82));
+        pts.push({ pos: p, u, radius: rB * collar });
+      }
+      // Compute smooth Frenet-like orthonormal frames along the branch centerline
+      const frames = [];
+      for (let i = 0; i <= steps; i++) {
+        const pPrev = pts[Math.max(0, i - 1)].pos;
+        const pNext = pts[Math.min(steps, i + 1)].pos;
+        const T = v3Norm(v3Sub(pNext, pPrev));
+        let R = v3Cross(T, sp.U);
+        if (v3Len(R) < 0.001) R = v3Cross(T, [1, 0, 0]);
+        R = v3Norm(R);
+        const U = v3Norm(v3Cross(R, T));
+        frames.push({
+          pos: pts[i].pos,
+          T, R, U,
+          u: pts[i].u,
+          radius: pts[i].radius,
+          sVal: s0 + dirT * pts[i].u * spec.len,
+          zoneMix: sp.zoneMix
+        });
+      }
+
+      return {
+        ...spec,
+        s: s0,
+        phi,
+        baseRadius: rB,
+        mainRadius: sp.radius,
+        mouthHalfS: rB * 1.42,
+        mouthHalfPhi: clamp((rB / sp.radius) * 0.98, 0.28, 0.66),
+        frames
+      };
+    });
+  }
+
   populateTrackFeatures() {
     const L = this.totalLength;
     // Glowing plasma boost pads
@@ -2029,8 +2102,8 @@ class VascularTrack {
     ];
     this.boostPads = boostFracs.map(([f, lat]) => ({ s: f * L, lat }));
 
-    // Venous Valve Jump Ramps
-    const rampFracs = [[0.21, 0.0], [0.66, 0.0]];
+    // Venous Valve Jump Ramps (placed clear of the 3 arterial bifurcation mouths)
+    const rampFracs = [[0.155, 0.0], [0.66, 0.0]];
     this.ramps = rampFracs.map(([f, lat]) => ({ s: f * L, lat, len: 14 }));
 
     // Rows of 4 floating glowing Cytokine Item Cubes
@@ -2621,7 +2694,8 @@ function createProgram(gl, vsSrc, fsSrc) {
 /* ---- Build All Procedural 3D Assets ---- */
 function buildTunnelMesh(gl, track) {
   const N = track.samples.length;
-  const segs = 32;
+  const segs = 40;
+  const branches = track.branches || [];
   const pos = [], norm = [], zone = [], uv = [], tan = [];
   const pushV = (p, n, z, s, phi, t) => {
     pos.push(p[0], p[1], p[2]);
@@ -2630,6 +2704,16 @@ function buildTunnelMesh(gl, track) {
     uv.push(s, phi);
     tan.push(t[0], t[1], t[2]);
   };
+  const angDiff = (a, b) => {
+    const twoPi = Math.PI * 2;
+    return (((a - b + Math.PI) % twoPi) + twoPi) % twoPi - Math.PI;
+  };
+  const branchDistSq = (sVal, phi, br, scale) => {
+    const ds = track.deltaS(br.s, sVal) / (br.mouthHalfS * scale);
+    const dp = angDiff(phi, br.phi) / (br.mouthHalfPhi * scale);
+    return ds * ds + dp * dp;
+  };
+
   const ringPts = (idx) => {
     const sp = track.samples[idx % N];
     const sVal = (idx === N) ? track.totalLength : sp.s;
@@ -2638,19 +2722,38 @@ function buildTunnelMesh(gl, track) {
       const phi = -Math.PI + (j / segs) * Math.PI * 2;
       const cp = Math.cos(phi), sphi = Math.sin(phi);
       const rad = v3Add(v3Scale(sp.R, cp), v3Scale(sp.U, sphi));
-      const dPhi = Math.abs(((phi + Math.PI*0.5 + Math.PI) % (Math.PI*2) + Math.PI*2) % (Math.PI*2) - Math.PI);
-      const bump = dPhi > 0.92 ? Math.sin(sVal * 0.22 + phi * 5.0) * 0.42 : 0;
+      const dPhi = Math.abs(angDiff(phi, -Math.PI * 0.5));
+      // Smoothly flatten wall ripples near bifurcation/confluence mouths
+      let mouthFade = 1.0;
+      for (let bi = 0; bi < branches.length; bi++) {
+        const d2 = branchDistSq(sVal, phi, branches[bi], 1.35);
+        if (d2 < 1.0) mouthFade = Math.min(mouthFade, d2);
+      }
+      const bump = dPhi > 0.92 ? Math.sin(sVal * 0.22 + phi * 5.0) * 0.42 * mouthFade : 0;
       const p = v3Add(sp.pos, v3Scale(rad, sp.radius + bump));
       const n = v3Scale(rad, -1); // inward normal
       arr.push({ p, n, z: sp.zoneMix, s: sVal, phi, t: sp.T });
     }
     return arr;
   };
+
   let prev = ringPts(0);
   for (let i = 1; i <= N; i++) {
     const curr = ringPts(i);
     for (let j = 0; j < segs; j++) {
       const a = prev[j], b = prev[j+1], c = curr[j], d = curr[j+1];
+      // Carve clean elliptical portal openings where branches diverge or merge
+      const sMid = 0.5 * (a.s + c.s);
+      const phiMid = 0.5 * (a.phi + b.phi);
+      let carved = false;
+      for (let bi = 0; bi < branches.length; bi++) {
+        if (branchDistSq(sMid, phiMid, branches[bi], 0.86) < 1.0) {
+          carved = true;
+          break;
+        }
+      }
+      if (carved) continue;
+
       pushV(a.p, a.n, a.z, a.s, a.phi, a.t);
       pushV(c.p, c.n, c.z, c.s, c.phi, c.t);
       pushV(b.p, b.n, b.z, b.s, b.phi, b.t);
@@ -2661,6 +2764,51 @@ function buildTunnelMesh(gl, track) {
     }
     prev = curr;
   }
+
+  // Append all 6 seamless 3D endothelial branch/merge tunnels + curved dark end-caps
+  const bSegs = 24;
+  for (const br of branches) {
+    const frames = br.frames;
+    const bRing = (fi) => {
+      const f = frames[fi];
+      const arr = [];
+      for (let j = 0; j <= bSegs; j++) {
+        const phi = -Math.PI + (j / bSegs) * Math.PI * 2;
+        const cp = Math.cos(phi), sphi = Math.sin(phi);
+        const rad = v3Add(v3Scale(f.R, cp), v3Scale(f.U, sphi));
+        const p = v3Add(f.pos, v3Scale(rad, f.radius));
+        const n = v3Scale(rad, -1);
+        arr.push({ p, n, z: f.zoneMix, s: f.sVal, phi, t: f.T });
+      }
+      return arr;
+    };
+    let bPrev = bRing(0);
+    for (let fi = 1; fi < frames.length; fi++) {
+      const bCurr = bRing(fi);
+      for (let j = 0; j < bSegs; j++) {
+        const a = bPrev[j], b = bPrev[j+1], c = bCurr[j], d = bCurr[j+1];
+        pushV(a.p, a.n, a.z, a.s, a.phi, a.t);
+        pushV(c.p, c.n, c.z, c.s, c.phi, c.t);
+        pushV(b.p, b.n, b.z, b.s, b.phi, b.t);
+
+        pushV(b.p, b.n, b.z, b.s, b.phi, b.t);
+        pushV(c.p, c.n, c.z, c.s, c.phi, c.t);
+        pushV(d.p, d.n, d.z, d.s, d.phi, d.t);
+      }
+      bPrev = bCurr;
+    }
+    // Curved vascular depth end-cap so branch lumens fade organically without any void gap
+    const lastF = frames[frames.length - 1];
+    const capPos = v3Add(lastF.pos, v3Scale(lastF.T, lastF.radius * 0.7));
+    const capNorm = v3Scale(lastF.T, -1);
+    for (let j = 0; j < bSegs; j++) {
+      const a = bPrev[j], b = bPrev[j+1];
+      pushV(a.p, a.n, a.z, a.s, a.phi, a.t);
+      pushV(capPos, capNorm, lastF.zoneMix, lastF.sVal + 3.0, 0.0, lastF.T);
+      pushV(b.p, b.n, b.z, b.s, b.phi, b.t);
+    }
+  }
+
   const vao = gl.createVertexArray();
   gl.bindVertexArray(vao);
   const mk = (arr, loc, sz) => {
@@ -3075,6 +3223,25 @@ function populatePlatelets() {
       tint: i % 3 === 0 ? [1.0, 0.92, 0.65] : [1.0, 0.80, 0.82]
     });
   }
+  // Visual red blood cells flowing into the 3 arterial splits & out of the 3 venous merges
+  game.branchRbcs = [];
+  const branches = game.track.branches || [];
+  branches.forEach((br, bi) => {
+    const perBranch = 4;
+    for (let k = 0; k < perBranch; k++) {
+      game.branchRbcs.push({
+        branchIdx: bi,
+        u: (k + 0.25) / perBranch,
+        speed: 0.24 + (k % 3) * 0.05,
+        radialOff: ((k % 2 === 0 ? 1 : -1) * 0.22),
+        upOff: -0.25 + (k % 3) * 0.18,
+        scale: clamp(br.baseRadius / 4.2, 0.62, 1.05),
+        rotX: k * 1.3 + bi,
+        rotY: k * 2.1,
+        rotZ: k * 0.7
+      });
+    }
+  });
 }
 
 function spawnParticle(pos, vel, col, size, life) {
@@ -3258,6 +3425,21 @@ function stepSimulation(dt) {
   // Always animate ambient platelets & RBCs even on menu screen for living bloodstream!
   for (const pl of game.platelets) {
     pl.s = track.wrapS(pl.s + pl.speed * dt);
+  }
+  if (game.branchRbcs) {
+    for (const brbc of game.branchRbcs) {
+      const br = track.branches[brbc.branchIdx];
+      if (!br) continue;
+      if (br.kind === "split") {
+        brbc.u += brbc.speed * dt;
+        if (brbc.u > 0.94) brbc.u = 0.05;
+      } else {
+        brbc.u -= brbc.speed * dt;
+        if (brbc.u < 0.05) brbc.u = 0.94;
+      }
+      brbc.rotX += 0.9 * dt;
+      brbc.rotY += 1.4 * dt;
+    }
   }
   for (const rbc of game.rbcs) {
     rbc.s = track.wrapS(rbc.s + rbc.speed * dt);
@@ -3980,6 +4162,27 @@ function drawMinimap() {
   const oy = (h - (b.maxZ - b.minZ) * scale) * 0.5;
   const toXY = (p) => [ox + (p[0] - b.minX) * scale, oy + (p[2] - b.minZ) * scale];
 
+  // 3 nested capillary-bed branches diverging as artery narrows & merging into venous return
+  const brs = game.track.branches || [];
+  if (brs.length >= 6) {
+    const pairs = [[0, 5, 1], [1, 4, -1], [2, 3, 1]];
+    for (const [si, mi, sideSign] of pairs) {
+      const bS = brs[si], bM = brs[mi];
+      const fS0 = bS.frames[0], fS1 = bS.frames[Math.floor(bS.frames.length * 0.65)];
+      const fM1 = bM.frames[Math.floor(bM.frames.length * 0.65)], fM0 = bM.frames[0];
+      const [x0, y0] = toXY(fS0.pos);
+      const [x1, y1] = toXY(fS1.pos);
+      const [x2, y2] = toXY(fM1.pos);
+      const [x3, y3] = toXY(fM0.pos);
+      ctx.beginPath();
+      ctx.moveTo(x0, y0);
+      ctx.bezierCurveTo(x1, y1, x2, y2, x3, y3);
+      ctx.lineWidth = sideSign > 0 ? 2.4 : 2.0;
+      ctx.strokeStyle = "rgba(255, 208, 112, 0.62)";
+      ctx.stroke();
+    }
+  }
+
   // Track outline
   ctx.beginPath();
   const samples = game.track.samples;
@@ -4246,6 +4449,31 @@ function renderScene() {
     m = mat4Mul(m, mat4RotateX(rbc.rotX));
     m = mat4Mul(m, mat4RotateZ(rbc.rotZ));
     drawMesh(sharedMeshes.rbc, m, [1.0, 1.0, 1.0], [0.13, 0.01, 0.015], 1.0, 68.0, 0.42);
+  }
+
+  // Streaming RBCs diverging into the 3 arterial branches & converging out of the 3 venous merges
+  if (game.branchRbcs) {
+    for (const brbc of game.branchRbcs) {
+      const br = track.branches[brbc.branchIdx];
+      if (!br) continue;
+      const frames = br.frames;
+      const fIdx = brbc.u * (frames.length - 1);
+      const i0 = clamp(Math.floor(fIdx), 0, frames.length - 2);
+      const frac = fIdx - i0;
+      const f0 = frames[i0], f1 = frames[i0 + 1];
+      const basePos = v3Lerp(f0.pos, f1.pos, frac);
+      const rad = lerp(f0.radius, f1.radius, frac);
+      const pos = v3Add(basePos, v3Add(
+        v3Scale(f0.R, rad * brbc.radialOff),
+        v3Scale(f0.U, rad * brbc.upOff)
+      ));
+      if (!isNear(pos, 185)) continue;
+      let m = mat4FromBasis(pos, f0.R, f0.U, v3Scale(f0.T, -1), brbc.scale, brbc.scale, brbc.scale);
+      m = mat4Mul(m, mat4RotateY(brbc.rotY));
+      m = mat4Mul(m, mat4RotateX(brbc.rotX));
+      m = mat4Mul(m, mat4RotateZ(brbc.rotZ));
+      drawMesh(sharedMeshes.rbc, m, [1.0, 1.0, 1.0], [0.14, 0.01, 0.015], 1.0, 68.0, 0.42);
+    }
   }
 
   // Ambient Plasma Motes / Platelets (delicate shimmering particles, culled near camera lens)
