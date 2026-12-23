@@ -1828,33 +1828,45 @@ const sfx = new SoundFX();
  * ============================================================================ */
 class VascularTrack {
   constructor() {
-    // 15 control points forming a thrilling, non-intersecting closed 3D loop
+    // 15 control points forming a smooth closed 3D vascular circuit with a wide,
+    // clean Stage 2 capillary bed for 3 consecutive ~30° splits (1->2->4->8) and 3 merges (8->4->2->1).
     // [x, y, z, bankRad, radius, zoneId(0=Aortic,1=Capillary,2=Venous,3=Coronary)]
     this.controlPts = [
-      [   0,   0,    0,  0.00, 14.0, 0], // Stage 1: Aortic Archway (Start/Finish — original 14.0 radius)
-      [   0,   4,  -88,  0.04, 14.0, 0], // Aortic Climb
-      [  44,  15, -168,  0.22, 14.2, 0], // Aortic Arch East
-      [ 124,  23, -196,  0.18, 11.4, 0], // Aortic Arch Crest (begins tapering toward arterioles)
-      [ 196,  11, -148,  0.22,  5.9, 1], // Stage 2: Capillary Canyon (Tight arteriole funnel)
-      [ 222,  -8,  -62,  0.08, 4.25, 1], // Mid Capillary (25% narrower ultra-tight capillary!)
-      [ 174, -18,   20, -0.22, 4.25, 1], // Capillary Bottleneck (sustained tight capillary S-Left!)
-      [ 206, -24,  112,  0.24,  6.0, 1], // Post-Capillary Venule (begins widening!)
-      [ 152, -18,  196,  0.18, 13.0, 2], // Stage 3: Venous Return Tunnel (opening wide!)
-      [  65, -10,  252,  0.14, 15.4, 2], // Venous Sweeper
-      [ -30,  -4,  280,  0.10, 16.0, 2], // Deep Venous Straight (widest cathedral vein!)
-      [-115,   8,  246,  0.20, 14.8, 2], // Pulmonary Ascent
-      [-146,  16,  172,  0.24, 13.8, 3], // Stage 4: Coronary Bend (Ruby-Rose)
-      [ -90,  10,  112, -0.14, 13.6, 3], // Final Chicane
-      [ -18,   2,   72, -0.06, 14.0, 3]  // Home Stretch Entry
+      [   0,   0,    0,  0.00, 14.0, 0], // 0  Start/Finish — Stage 1: Aortic Archway
+      [   0,   4,  -88,  0.04, 14.0, 0], // 1  Aortic Climb
+      [  48,  15, -168,  0.22, 14.0, 0], // 2  Aortic Arch East
+      [ 135,  22, -196,  0.14, 13.8, 0], // 3  Pre-Split 1 Crest
+      [ 212,  10, -142,  0.10, 13.6, 1], // 4  Stage 2: Capillary Canyon (Split 1 -> 2)
+      [ 236,  -8,  -55,  0.03, 13.6, 1], // 5  Split 2 -> 4 -> 8 Capillaries
+      [ 228, -18,   38, -0.03, 13.6, 1], // 6  8-Capillary Core
+      [ 216, -22,  128,  0.05, 13.6, 1], // 7  Merge 1 -> 4 -> 2
+      [ 162, -18,  204,  0.14, 14.2, 2], // 8  Stage 3: Venous Return Tunnel (Merge 3 -> 1)
+      [  72, -10,  256,  0.14, 15.2, 2], // 9  Venous Sweeper
+      [ -32,  -4,  280,  0.10, 16.0, 2], // 10 Deep Venous Straight (widest cathedral vein)
+      [-118,   8,  244,  0.20, 14.8, 2], // 11 Pulmonary Ascent
+      [-148,  16,  168,  0.24, 13.8, 3], // 12 Stage 4: Coronary Bend
+      [ -90,  10,  110, -0.14, 13.6, 3], // 13 Final Chicane
+      [ -18,   2,   70, -0.06, 14.0, 3]  // 14 Home Stretch Entry
     ];
+
+    // Exact 3-level binary tree split/merge schedule (normalized s / totalLength)
+    // 1 -> 2 (S1) -> 4 (S2) -> 8 (S3) parallel capillaries -> 4 (M1) -> 2 (M2) -> 1 (M3)
+    this.tree = {
+      S1_S: 0.215, S1_E: 0.268, O1: 30.0,
+      S2_S: 0.276, S2_E: 0.314, O2: 15.0,
+      S3_S: 0.322, S3_E: 0.344, O3:  7.5,
+      M1_S: 0.416, M1_E: 0.438,
+      M2_S: 0.446, M2_E: 0.484,
+      M3_S: 0.492, M3_E: 0.545,
+      R_L1: 9.4, R_L2: 6.4, R_L3: 4.1
+    };
+
     this.samples = [];
     this.totalLength = 0;
-    this.branches = [];
     this.boostPads = [];
-    this.itemBoxGroups = [];
+    this.itemBoxes = [];
     this.ramps = [];
     this.buildSpline(620);
-    this.buildBranches();
     this.populateTrackFeatures();
   }
 
@@ -1945,12 +1957,23 @@ class VascularTrack {
       this.samples[i].curv = v3Dot(dT, this.samples[i].R);
     }
 
+    // Compute 2D map bounds across trunk AND all 8 capillary branch offsets
     let minX = 1e9, maxX = -1e9, minZ = 1e9, maxZ = -1e9;
+    const expand = (p) => {
+      if (p[0] < minX) minX = p[0];
+      if (p[0] > maxX) maxX = p[0];
+      if (p[2] < minZ) minZ = p[2];
+      if (p[2] > maxZ) maxZ = p[2];
+    };
     for (const sp of this.samples) {
-      if (sp.pos[0] < minX) minX = sp.pos[0];
-      if (sp.pos[0] > maxX) maxX = sp.pos[0];
-      if (sp.pos[2] < minZ) minZ = sp.pos[2];
-      if (sp.pos[2] > maxZ) maxZ = sp.pos[2];
+      expand(sp.pos);
+      const frac = sp.s / this.totalLength;
+      if (frac >= this.tree.S1_S && frac <= this.tree.M3_E) {
+        const bp0 = this.branchParamsFrac(frac, 0);
+        const bp7 = this.branchParamsFrac(frac, 7);
+        expand(v3Add(sp.pos, v3Scale(sp.R, bp0.off)));
+        expand(v3Add(sp.pos, v3Scale(sp.R, bp7.off)));
+      }
     }
     this.bounds = { minX, maxX, minZ, maxZ };
   }
@@ -1992,17 +2015,145 @@ class VascularTrack {
     };
   }
 
-  // Convert (s, lat in [-1, 1], h >= 0) to world point + right-handed basis (X=latRight, Y=inwardUp, Z=-T)
-  surfaceFrame(s, lat, h = 0) {
-    const sp = this.sampleAt(s);
+  // Smoothstep envelope & derivative along normalized track fraction
+  _sstep(a, b, x) {
+    if (x <= a) return 0;
+    if (x >= b) return 1;
+    const u = (x - a) / (b - a);
+    return u * u * (3 - 2 * u);
+  }
+  _dsstep(a, b, x) {
+    if (x <= a || x >= b) return 0;
+    const u = (x - a) / (b - a);
+    return (6 * u * (1 - u)) / (b - a);
+  }
+
+  // Compute exact 3-level binary branch offset, slope, radius blend weights, and active fork/merge info
+  branchParamsFrac(frac, pathId = 0) {
+    const tr = this.tree;
+    const p = pathId & 7;
+    const b0 = (p & 4) ? 1 : -1;
+    const b1 = (p & 2) ? 1 : -1;
+    const b2 = (p & 1) ? 1 : -1;
+
+    let w1 = 0, dw1 = 0;
+    if (frac > tr.S1_S && frac < tr.M3_E) {
+      if (frac < tr.S1_E) { w1 = this._sstep(tr.S1_S, tr.S1_E, frac); dw1 = this._dsstep(tr.S1_S, tr.S1_E, frac); }
+      else if (frac <= tr.M3_S) { w1 = 1; }
+      else { w1 = 1 - this._sstep(tr.M3_S, tr.M3_E, frac); dw1 = -this._dsstep(tr.M3_S, tr.M3_E, frac); }
+    }
+    let w2 = 0, dw2 = 0;
+    if (frac > tr.S2_S && frac < tr.M2_E) {
+      if (frac < tr.S2_E) { w2 = this._sstep(tr.S2_S, tr.S2_E, frac); dw2 = this._dsstep(tr.S2_S, tr.S2_E, frac); }
+      else if (frac <= tr.M2_S) { w2 = 1; }
+      else { w2 = 1 - this._sstep(tr.M2_S, tr.M2_E, frac); dw2 = -this._dsstep(tr.M2_S, tr.M2_E, frac); }
+    }
+    let w3 = 0, dw3 = 0;
+    if (frac > tr.S3_S && frac < tr.M1_E) {
+      if (frac < tr.S3_E) { w3 = this._sstep(tr.S3_S, tr.S3_E, frac); dw3 = this._dsstep(tr.S3_S, tr.S3_E, frac); }
+      else if (frac <= tr.M1_S) { w3 = 1; }
+      else { w3 = 1 - this._sstep(tr.M1_S, tr.M1_E, frac); dw3 = -this._dsstep(tr.M1_S, tr.M1_E, frac); }
+    }
+
+    const off = b0 * tr.O1 * w1 + b1 * tr.O2 * w2 + b2 * tr.O3 * w3;
+    const doffDfrac = b0 * tr.O1 * dw1 + b1 * tr.O2 * dw2 + b2 * tr.O3 * dw3;
+
+    // Identify active split/merge sibling pair (at most one level is ever transitioning at any frac)
+    let jKind = null, jLevel = 0, jBit = 0, jSide = 0, jSep = Infinity, jParentOff = 0;
+    if (frac >= tr.S1_S && frac <= tr.S1_E) {
+      jKind = "split"; jLevel = 1; jBit = 4; jSide = b0; jSep = tr.O1 * w1; jParentOff = 0;
+    } else if (frac >= tr.S2_S && frac <= tr.S2_E) {
+      jKind = "split"; jLevel = 2; jBit = 2; jSide = b1; jSep = tr.O2 * w2; jParentOff = b0 * tr.O1;
+    } else if (frac >= tr.S3_S && frac <= tr.S3_E) {
+      jKind = "split"; jLevel = 3; jBit = 1; jSide = b2; jSep = tr.O3 * w3; jParentOff = b0 * tr.O1 + b1 * tr.O2;
+    } else if (frac >= tr.M1_S && frac <= tr.M1_E) {
+      jKind = "merge"; jLevel = 3; jBit = 1; jSide = b2; jSep = tr.O3 * w3; jParentOff = b0 * tr.O1 + b1 * tr.O2;
+    } else if (frac >= tr.M2_S && frac <= tr.M2_E) {
+      jKind = "merge"; jLevel = 2; jBit = 2; jSide = b1; jSep = tr.O2 * w2; jParentOff = b0 * tr.O1;
+    } else if (frac >= tr.M3_S && frac <= tr.M3_E) {
+      jKind = "merge"; jLevel = 1; jBit = 4; jSide = b0; jSep = tr.O1 * w1; jParentOff = 0;
+    }
+
+    return { w1, w2, w3, off, doffDfrac, jKind, jLevel, jBit, jSide, jSep, jParentOff };
+  }
+
+  branchRadius(trunkRadius, bp) {
+    const tr = this.tree;
+    let r = lerp(trunkRadius, tr.R_L1, bp.w1);
+    r = lerp(r, tr.R_L2, bp.w2);
+    r = lerp(r, tr.R_L3, bp.w3);
+    return r;
+  }
+
+  // True if two entities at arc position s share the same vessel lumen (accounting for split/merge chambers)
+  sameBranchAt(s, pathA, pathB) {
+    const frac = this.wrapS(s) / this.totalLength;
+    const tr = this.tree;
+    if (frac < tr.S1_S || frac > tr.M3_E) return true;
+    const a = (pathA || 0) & 7;
+    const b = (pathB || 0) & 7;
+    if (a === b) return true;
+    // Level 1 (2 vessels): check bit 4 (or allow shared chamber while d < r)
+    if (frac < tr.S2_S || frac > tr.M2_E) {
+      if ((a & 4) === (b & 4)) return true;
+      const bp = this.branchParamsFrac(frac, a);
+      return bp.jSep < this.branchRadius(13.8, bp) * 0.85;
+    }
+    // Level 2 (4 vessels): check bits 4 & 2
+    if (frac < tr.S3_S || frac > tr.M1_E) {
+      if ((a & 6) === (b & 6)) return true;
+      if ((a & 4) !== (b & 4)) return false;
+      const bp = this.branchParamsFrac(frac, a);
+      return bp.jSep < this.branchRadius(13.6, bp) * 0.85;
+    }
+    // Level 3 (8 capillaries): check exact branch or open S3/M1 throat
+    if ((a & 6) !== (b & 6)) return false;
+    const bp = this.branchParamsFrac(frac, a);
+    return bp.jSep < this.branchRadius(13.6, bp) * 0.85;
+  }
+
+  // Sample centerline position, branch-tilted tangent, trunk cross-section axes, radius, and junction metadata
+  sampleBranchAt(s, pathId = 0) {
+    const ws = this.wrapS(s);
+    const frac = ws / this.totalLength;
+    const sp = this.sampleAt(ws);
+    const bp = this.branchParamsFrac(frac, pathId);
+    const radius = this.branchRadius(sp.radius, bp);
+    const pos = bp.off !== 0 ? v3Add(sp.pos, v3Scale(sp.R, bp.off)) : sp.pos;
+    const doffDs = bp.doffDfrac / this.totalLength;
+    const T = Math.abs(doffDs) > 1e-6 ? v3Norm(v3Add(sp.T, v3Scale(sp.R, doffDs))) : sp.T;
+    const R = Math.abs(doffDs) > 1e-6 ? v3Norm(v3Cross(T, sp.U)) : sp.R;
+    const U = Math.abs(doffDs) > 1e-6 ? v3Norm(v3Cross(R, T)) : sp.U;
+    return {
+      pos,
+      T, R, U,
+      trunkR: sp.R,
+      trunkU: sp.U,
+      trunkT: sp.T,
+      trunkPos: sp.pos,
+      radius,
+      curv: sp.curv,
+      zoneMix: sp.zoneMix,
+      bp,
+      frac
+    };
+  }
+
+  // Convert (s, lat in [-1, 1], h >= 0, pathId in 0..7) to world point + right-handed basis
+  // Floor placement uses trunk cross-section (trunkR, trunkU) to match tunnel mesh exactly;
+  // forward orientation follows the true ~30° branch tangent T!
+  surfaceFrame(s, lat, h = 0, pathId = 0) {
+    const sp = this.sampleBranchAt(s, pathId);
     const phi = -Math.PI * 0.5 + lat * 0.88;
     const cp = Math.cos(phi), sphi = Math.sin(phi);
-    const rad = v3Add(v3Scale(sp.R, cp), v3Scale(sp.U, sphi));
+    const rad = v3Add(v3Scale(sp.trunkR, cp), v3Scale(sp.trunkU, sphi));
     const up = v3Scale(rad, -1);
-    const right = v3Add(v3Scale(sp.R, -sphi), v3Scale(sp.U, cp));
-    const back = v3Scale(sp.T, -1);
+    const dotTU = v3Dot(sp.T, up);
+    const forward = v3Norm(v3Sub(sp.T, v3Scale(up, dotTU)));
+    const right = v3Norm(v3Cross(forward, up));
+    const back = v3Scale(forward, -1);
     const pos = v3Add(sp.pos, v3Scale(rad, sp.radius - h));
-    return { pos, right, up, back, forward: sp.T, radius: sp.radius, curv: sp.curv, zoneMix: sp.zoneMix };
+    return { pos, right, up, back, forward, radius: sp.radius, curv: sp.curv, zoneMix: sp.zoneMix, bp: sp.bp };
   }
 
   zoneInfo(s) {
@@ -2022,97 +2173,40 @@ class VascularTrack {
     return this.zoneInfo(s).label;
   }
 
-  buildBranches() {
-    const L = this.totalLength;
-    // 3 consecutive bifurcations as arteries narrow into capillaries,
-    // followed by 3 consecutive confluences merging back into the wide venous return!
-    const specs = [
-      { kind: "split", order: 1, frac: 0.205, side:  1, radFrac: 0.56, len: 56 },
-      { kind: "split", order: 2, frac: 0.252, side: -1, radFrac: 0.58, len: 46 },
-      { kind: "split", order: 3, frac: 0.298, side:  1, radFrac: 0.62, len: 38 },
-      { kind: "merge", order: 3, frac: 0.435, side:  1, radFrac: 0.62, len: 38 },
-      { kind: "merge", order: 2, frac: 0.482, side: -1, radFrac: 0.58, len: 46 },
-      { kind: "merge", order: 1, frac: 0.530, side:  1, radFrac: 0.56, len: 56 }
-    ];
-
-    this.branches = specs.map((spec) => {
-      const s0 = spec.frac * L;
-      const sp = this.sampleAt(s0);
-      const phi = spec.side > 0 ? -0.18 : (-Math.PI + 0.18);
-      const radialDir = v3Norm(v3Add(v3Scale(sp.R, Math.cos(phi)), v3Scale(sp.U, Math.sin(phi))));
-      const dirT = spec.kind === "split" ? 1 : -1;
-      const rB = sp.radius * spec.radFrac;
-      const anchor = v3Add(sp.pos, v3Scale(radialDir, sp.radius * 0.68));
-
-      const steps = 18;
-      const pts = [];
-      for (let i = 0; i <= steps; i++) {
-        const u = i / steps;
-        const dist = u * spec.len;
-        const fwd = dirT * (dist * 0.72 - u * u * spec.len * 0.14);
-        const lat = dist * 0.74 + u * u * spec.len * 0.18;
-        const up = Math.sin(u * Math.PI) * 1.1;
-        const p = v3Add(anchor, v3Add(
-          v3Scale(sp.T, fwd),
-          v3Add(v3Scale(radialDir, lat), v3Scale(sp.U, up))
-        ));
-        // Flared ostium collar at u=0..0.18 seamlessly seals the carved main-wall portal
-        const collar = u < 0.18 ? (1.26 - 0.26 * (u / 0.18) * (u / 0.18) * (3 - 2 * (u / 0.18))) : (1.0 - 0.18 * ((u - 0.18) / 0.82));
-        pts.push({ pos: p, u, radius: rB * collar });
-      }
-      // Compute smooth Frenet-like orthonormal frames along the branch centerline
-      const frames = [];
-      for (let i = 0; i <= steps; i++) {
-        const pPrev = pts[Math.max(0, i - 1)].pos;
-        const pNext = pts[Math.min(steps, i + 1)].pos;
-        const T = v3Norm(v3Sub(pNext, pPrev));
-        let R = v3Cross(T, sp.U);
-        if (v3Len(R) < 0.001) R = v3Cross(T, [1, 0, 0]);
-        R = v3Norm(R);
-        const U = v3Norm(v3Cross(R, T));
-        frames.push({
-          pos: pts[i].pos,
-          T, R, U,
-          u: pts[i].u,
-          radius: pts[i].radius,
-          sVal: s0 + dirT * pts[i].u * spec.len,
-          zoneMix: sp.zoneMix
-        });
-      }
-
-      return {
-        ...spec,
-        s: s0,
-        phi,
-        baseRadius: rB,
-        mainRadius: sp.radius,
-        mouthHalfS: rB * 1.42,
-        mouthHalfPhi: clamp((rB / sp.radius) * 0.98, 0.28, 0.66),
-        frames
-      };
-    });
-  }
-
   populateTrackFeatures() {
     const L = this.totalLength;
-    // Glowing plasma boost pads
-    const boostFracs = [
-      [0.06, 0.0], [0.16, 0.35], [0.27, -0.30], [0.39, 0.15],
-      [0.50, -0.35], [0.62, 0.0], [0.73, 0.32], [0.85, -0.25], [0.94, 0.0]
+    // Glowing plasma boost pads (trunk + strategic alternative branch paths!)
+    const boostSpecs = [
+      [0.06,  0.00, 0],
+      [0.16,  0.32, 0],
+      [0.258, 0.00, 0], // Level-1 Left arteriole
+      [0.258, 0.00, 4], // Level-1 Right arteriole
+      [0.376, 0.00, 0], // Alternate 8-capillary boost lanes
+      [0.376, 0.00, 2],
+      [0.376, 0.00, 5],
+      [0.376, 0.00, 7],
+      [0.466, 0.00, 0], // Level-2 merge venule boosts
+      [0.466, 0.00, 6],
+      [0.62,  0.00, 0],
+      [0.73,  0.30, 0],
+      [0.85, -0.25, 0],
+      [0.94,  0.00, 0]
     ];
-    this.boostPads = boostFracs.map(([f, lat]) => ({ s: f * L, lat }));
+    this.boostPads = boostSpecs.map(([f, lat, branchPath]) => ({ s: f * L, lat, branchPath }));
 
-    // Venous Valve Jump Ramps (placed clear of the 3 arterial bifurcation mouths)
-    const rampFracs = [[0.155, 0.0], [0.66, 0.0]];
-    this.ramps = rampFracs.map(([f, lat]) => ({ s: f * L, lat, len: 14 }));
+    // Venous Valve Jump Ramps (on wide single-trunk sections)
+    const rampFracs = [[0.145, 0.0, 0], [0.66, 0.0, 0]];
+    this.ramps = rampFracs.map(([f, lat, branchPath]) => ({ s: f * L, lat, branchPath, len: 14 }));
 
-    // Rows of 4 floating glowing Cytokine Item Cubes
-    const boxFracs = [0.12, 0.33, 0.56, 0.79];
+    // Floating glowing Cytokine Item Orbs: rows of 4 on trunk + 1 centered in each of the 8 capillaries!
     this.itemBoxes = [];
-    for (const f of boxFracs) {
+    for (const f of [0.115, 0.585, 0.80]) {
       for (const lat of [-0.54, -0.18, 0.18, 0.54]) {
-        this.itemBoxes.push({ s: f * L, lat, respawn: 0 });
+        this.itemBoxes.push({ s: f * L, lat, branchPath: 0, respawn: 0 });
       }
+    }
+    for (let bp = 0; bp < 8; bp++) {
+      this.itemBoxes.push({ s: 0.356 * L, lat: 0.0, branchPath: bp, respawn: 0 });
     }
   }
 }
@@ -2693,121 +2787,249 @@ function createProgram(gl, vsSrc, fsSrc) {
 
 /* ---- Build All Procedural 3D Assets ---- */
 function buildTunnelMesh(gl, track) {
-  const N = track.samples.length;
-  const segs = 40;
-  const branches = track.branches || [];
+  const L = track.totalLength;
+  const tr = track.tree;
   const pos = [], norm = [], zone = [], uv = [], tan = [];
-  const pushV = (p, n, z, s, phi, t) => {
-    pos.push(p[0], p[1], p[2]);
-    norm.push(n[0], n[1], n[2]);
-    zone.push(z[0], z[1], z[2], z[3]);
-    uv.push(s, phi);
-    tan.push(t[0], t[1], t[2]);
+  const pushV = (v) => {
+    pos.push(v.p[0], v.p[1], v.p[2]);
+    norm.push(v.n[0], v.n[1], v.n[2]);
+    zone.push(v.z[0], v.z[1], v.z[2], v.z[3]);
+    uv.push(v.s, v.phi);
+    tan.push(v.t[0], v.t[1], v.t[2]);
   };
+  const emitTri = (a, b, c) => { pushV(a); pushV(b); pushV(c); };
+
+  // Stitch two open or closed vertex strips with matching start/end orientation (zero T-junctions)
+  const stitchRings = (ringA, ringB) => {
+    let ia = 0, ib = 0;
+    const na = ringA.length - 1, nb = ringB.length - 1;
+    while (ia < na || ib < nb) {
+      const uaNext = ia < na ? (ia + 1) / na : 2;
+      const ubNext = ib < nb ? (ib + 1) / nb : 2;
+      if (uaNext <= ubNext) {
+        emitTri(ringA[ia], ringB[ib], ringA[ia + 1]);
+        ia++;
+      } else {
+        emitTri(ringA[ia], ringB[ib], ringB[ib + 1]);
+        ib++;
+      }
+    }
+  };
+
+  // Extract exact Right (-PI/2 -> +PI/2) or Left (+PI/2 -> +3PI/2) half-ring from a full circle (segs % 4 === 0)
+  const extractHalf = (fullRing, fullStyle, side) => {
+    const segs = fullRing.length - 1;
+    const q = segs >> 2;
+    if (fullStyle === "negPi") {
+      if (side > 0) return fullRing.slice(q, 3 * q + 1);
+      const a = fullRing.slice(3 * q, 4 * q);
+      const b = fullRing.slice(0, q + 1).map(v => ({ ...v, phi: v.phi + Math.PI * 2 }));
+      return a.concat(b);
+    } else {
+      if (side < 0) return fullRing.slice(q, 3 * q + 1);
+      const a = fullRing.slice(3 * q, 4 * q).map(v => ({ ...v, phi: v.phi - Math.PI * 2 }));
+      const b = fullRing.slice(0, q + 1);
+      return a.concat(b);
+    }
+  };
+
   const angDiff = (a, b) => {
     const twoPi = Math.PI * 2;
     return (((a - b + Math.PI) % twoPi) + twoPi) % twoPi - Math.PI;
   };
-  const branchDistSq = (sVal, phi, br, scale) => {
-    const ds = track.deltaS(br.s, sVal) / (br.mouthHalfS * scale);
-    const dp = angDiff(phi, br.phi) / (br.mouthHalfPhi * scale);
-    return ds * ds + dp * dp;
-  };
 
-  const ringPts = (idx) => {
-    const sp = track.samples[idx % N];
-    const sVal = (idx === N) ? track.totalLength : sp.s;
+  // Build one cross-section ring using exact analytical outer CSG boundary for active Y-splits & Y-merges
+  const makeRing = (frac, pathId, segs, sideMode, activeLevel) => {
+    const sVal = frac * L;
+    const sp = track.sampleBranchAt(sVal, pathId);
+    const bp = sp.bp;
+    const r = sp.radius;
+    const d = (activeLevel > 0 && bp.jLevel === activeLevel) ? bp.jSep : Infinity;
+    const inThroat = (sideMode !== 0) && (d < r);
+    const alpha = inThroat ? Math.acos(clamp(d / r, 0, 1)) : 0;
+
+    let phiStart, phiEnd;
+    if (sideMode === 0) {
+      phiStart = -Math.PI;
+      phiEnd = Math.PI;
+    } else if (sideMode > 0) {
+      phiStart = -(Math.PI - alpha);
+      phiEnd = +(Math.PI - alpha);
+    } else {
+      phiStart = alpha;
+      phiEnd = Math.PI * 2 - alpha;
+    }
+
+    const parentPos = inThroat ? v3Add(sp.trunkPos, v3Scale(sp.trunkR, bp.jParentOff)) : sp.pos;
+    const ySeam = inThroat ? Math.sqrt(Math.max(0, r * r - d * d)) : 0;
+    const bumpFade = (d < r * 1.45) ? 0 : clamp((r - 4.0) / 10.0, 0.15, 1.0);
+
     const arr = [];
     for (let j = 0; j <= segs; j++) {
-      const phi = -Math.PI + (j / segs) * Math.PI * 2;
-      const cp = Math.cos(phi), sphi = Math.sin(phi);
-      const rad = v3Add(v3Scale(sp.R, cp), v3Scale(sp.U, sphi));
-      const dPhi = Math.abs(angDiff(phi, -Math.PI * 0.5));
-      // Smoothly flatten wall ripples near bifurcation/confluence mouths
-      let mouthFade = 1.0;
-      for (let bi = 0; bi < branches.length; bi++) {
-        const d2 = branchDistSq(sVal, phi, branches[bi], 1.35);
-        if (d2 < 1.0) mouthFade = Math.min(mouthFade, d2);
+      const u = j / segs;
+      const phi = phiStart + u * (phiEnd - phiStart);
+      if (inThroat && (j === 0 || j === segs)) {
+        // Exact shared midplane seam vertex (identical pos & normal on both Left and Right siblings)
+        const signY = (sideMode > 0) ? (j === 0 ? -1 : 1) : (j === 0 ? 1 : -1);
+        const p = v3Add(parentPos, v3Scale(sp.trunkU, signY * ySeam));
+        const useSharedN = d < r * 0.992;
+        const cp = Math.cos(phi), sphi = Math.sin(phi);
+        const rad = v3Add(v3Scale(sp.trunkR, cp), v3Scale(sp.trunkU, sphi));
+        const n = useSharedN ? v3Scale(sp.trunkU, -signY) : v3Scale(rad, -1);
+        arr.push({ p, n, z: sp.zoneMix, s: sVal, phi, t: sp.T });
+      } else {
+        const cp = Math.cos(phi), sphi = Math.sin(phi);
+        const rad = v3Add(v3Scale(sp.trunkR, cp), v3Scale(sp.trunkU, sphi));
+        const dPhi = Math.abs(angDiff(phi, -Math.PI * 0.5));
+        const bump = (dPhi > 0.94 && bumpFade > 0) ? Math.sin(sVal * 0.22 + phi * 5.0) * 0.36 * bumpFade : 0;
+        const p = v3Add(sp.pos, v3Scale(rad, r + bump));
+        const n = v3Scale(rad, -1);
+        arr.push({ p, n, z: sp.zoneMix, s: sVal, phi, t: sp.T });
       }
-      const bump = dPhi > 0.92 ? Math.sin(sVal * 0.22 + phi * 5.0) * 0.42 * mouthFade : 0;
-      const p = v3Add(sp.pos, v3Scale(rad, sp.radius + bump));
-      const n = v3Scale(rad, -1); // inward normal
-      arr.push({ p, n, z: sp.zoneMix, s: sVal, phi, t: sp.T });
     }
     return arr;
   };
 
-  let prev = ringPts(0);
-  for (let i = 1; i <= N; i++) {
-    const curr = ringPts(i);
-    for (let j = 0; j < segs; j++) {
-      const a = prev[j], b = prev[j+1], c = curr[j], d = curr[j+1];
-      // Carve clean elliptical portal openings where branches diverge or merge
-      const sMid = 0.5 * (a.s + c.s);
-      const phiMid = 0.5 * (a.phi + b.phi);
-      let carved = false;
-      for (let bi = 0; bi < branches.length; bi++) {
-        if (branchDistSq(sMid, phiMid, branches[bi], 0.86) < 1.0) {
-          carved = true;
-          break;
-        }
-      }
-      if (carved) continue;
-
-      pushV(a.p, a.n, a.z, a.s, a.phi, a.t);
-      pushV(c.p, c.n, c.z, c.s, c.phi, c.t);
-      pushV(b.p, b.n, b.z, b.s, b.phi, b.t);
-
-      pushV(b.p, b.n, b.z, b.s, b.phi, b.t);
-      pushV(c.p, c.n, c.z, c.s, c.phi, c.t);
-      pushV(d.p, d.n, d.z, d.s, d.phi, d.t);
-    }
-    prev = curr;
-  }
-
-  // Append all 6 seamless 3D endothelial branch/merge tunnels + curved dark end-caps
-  const bSegs = 24;
-  for (const br of branches) {
-    const frames = br.frames;
-    const bRing = (fi) => {
-      const f = frames[fi];
-      const arr = [];
-      for (let j = 0; j <= bSegs; j++) {
-        const phi = -Math.PI + (j / bSegs) * Math.PI * 2;
-        const cp = Math.cos(phi), sphi = Math.sin(phi);
-        const rad = v3Add(v3Scale(f.R, cp), v3Scale(f.U, sphi));
-        const p = v3Add(f.pos, v3Scale(rad, f.radius));
-        const n = v3Scale(rad, -1);
-        arr.push({ p, n, z: f.zoneMix, s: f.sVal, phi, t: f.T });
-      }
-      return arr;
+  // Bisect exact carina crossing (d === r) inside a split or merge window for crisp Y-divider geometry
+  const findCarina = (fA, fB, pathId, activeLevel) => {
+    const evalDiff = (f) => {
+      const sp = track.sampleBranchAt(f * L, pathId);
+      const d = (sp.bp.jLevel === activeLevel) ? sp.bp.jSep : Infinity;
+      return d - sp.radius;
     };
-    let bPrev = bRing(0);
-    for (let fi = 1; fi < frames.length; fi++) {
-      const bCurr = bRing(fi);
-      for (let j = 0; j < bSegs; j++) {
-        const a = bPrev[j], b = bPrev[j+1], c = bCurr[j], d = bCurr[j+1];
-        pushV(a.p, a.n, a.z, a.s, a.phi, a.t);
-        pushV(c.p, c.n, c.z, c.s, c.phi, c.t);
-        pushV(b.p, b.n, b.z, b.s, b.phi, b.t);
+    let lo = fA, hi = fB;
+    const vLo = evalDiff(lo), vHi = evalDiff(hi);
+    if (vLo * vHi > 0) return null;
+    for (let k = 0; k < 12; k++) {
+      const mid = 0.5 * (lo + hi);
+      if (evalDiff(mid) * vLo <= 0) hi = mid; else lo = mid;
+    }
+    return 0.5 * (lo + hi);
+  };
 
-        pushV(b.p, b.n, b.z, b.s, b.phi, b.t);
-        pushV(c.p, c.n, c.z, c.s, c.phi, c.t);
-        pushV(d.p, d.n, d.z, d.s, d.phi, d.t);
+  // Build sorted frac list across piecewise sub-spans, optionally inserting exact carina crossings
+  const buildFracs = (spans, carinas = []) => {
+    let list = [];
+    for (let si = 0; si < spans.length; si++) {
+      const [f0, f1, steps] = spans[si];
+      const start = (si === 0) ? 0 : 1;
+      for (let k = start; k <= steps; k++) {
+        list.push(f0 + (f1 - f0) * (k / steps));
       }
-      bPrev = bCurr;
     }
-    // Curved vascular depth end-cap so branch lumens fade organically without any void gap
-    const lastF = frames[frames.length - 1];
-    const capPos = v3Add(lastF.pos, v3Scale(lastF.T, lastF.radius * 0.7));
-    const capNorm = v3Scale(lastF.T, -1);
-    for (let j = 0; j < bSegs; j++) {
-      const a = bPrev[j], b = bPrev[j+1];
-      pushV(a.p, a.n, a.z, a.s, a.phi, a.t);
-      pushV(capPos, capNorm, lastF.zoneMix, lastF.sVal + 3.0, 0.0, lastF.T);
-      pushV(b.p, b.n, b.z, b.s, b.phi, b.t);
+    for (const cf of carinas) {
+      if (cf !== null && cf > list[0] + 0.0004 && cf < list[list.length - 1] - 0.0004) {
+        list = list.filter(x => Math.abs(x - cf) > 0.0004 || x === list[0] || x === list[list.length - 1]);
+        list.push(cf);
+      }
     }
+    list.sort((a, b) => a - b);
+    return list;
+  };
+
+  // Sweep rings along frac list; optional startRing/startPair stitches seamlessly from upstream segment(s)
+  const sweepSegment = (fracs, pathId, segs, sideMode, activeLevel, opts = {}) => {
+    let prev;
+    let startIdx = 1;
+    if (opts.startRing) {
+      // Single upstream half-ring stitched directly to ring 1 of this daughter branch
+      const r1 = makeRing(fracs[1], pathId, segs, sideMode, activeLevel);
+      stitchRings(opts.startRing, r1);
+      prev = r1;
+      startIdx = 2;
+    } else if (opts.startMergePair) {
+      // Two upstream daughter half-rings (left & right) stitched directly to Left & Right halves of ring 1
+      const r1 = makeRing(fracs[1], pathId, segs, sideMode, activeLevel);
+      const style = sideMode < 0 ? "zero" : "negPi";
+      stitchRings(opts.startMergePair.left, extractHalf(r1, style, -1));
+      stitchRings(opts.startMergePair.right, extractHalf(r1, style, +1));
+      prev = r1;
+      startIdx = 2;
+    } else {
+      prev = makeRing(fracs[0], pathId, segs, sideMode, activeLevel);
+    }
+
+    for (let i = startIdx; i < fracs.length; i++) {
+      const curr = makeRing(fracs[i], pathId, segs, sideMode, activeLevel);
+      stitchRings(prev, curr);
+      prev = curr;
+    }
+    return prev;
+  };
+
+  // 1. Trunk A: [0 -> S1_S] (1 vessel, 32 segs)
+  const trunkAFracs = buildFracs([[0.0, tr.S1_S, 96]]);
+  const trunkAEnd = sweepSegment(trunkAFracs, 0, 32, 0, 0);
+
+  // 2. Level-1 Splits: [S1_S -> S2_S] (2 vessels, 24 segs each)
+  const cS1 = findCarina(tr.S1_S, tr.S1_E, 0, 1);
+  const l1SplitFracs = buildFracs([[tr.S1_S, tr.S1_E, 26], [tr.S1_E, tr.S2_S, 4]], [cS1]);
+  const l1End = {};
+  for (const pid of [0, 4]) {
+    const side = (pid & 4) ? 1 : -1;
+    l1End[pid] = sweepSegment(l1SplitFracs, pid, 24, side, 1, {
+      startRing: extractHalf(trunkAEnd, "negPi", side)
+    });
   }
+
+  // 3. Level-2 Splits: [S2_S -> S3_S] (4 vessels, 20 segs each)
+  const cS2 = findCarina(tr.S2_S, tr.S2_E, 0, 2);
+  const l2SplitFracs = buildFracs([[tr.S2_S, tr.S2_E, 22], [tr.S2_E, tr.S3_S, 4]], [cS2]);
+  const l2End = {};
+  for (const pid of [0, 2, 4, 6]) {
+    const parentId = pid & 4;
+    const parentStyle = (parentId & 4) ? "negPi" : "zero";
+    const side = (pid & 2) ? 1 : -1;
+    l2End[pid] = sweepSegment(l2SplitFracs, pid, 20, side, 2, {
+      startRing: extractHalf(l1End[parentId], parentStyle, side)
+    });
+  }
+
+  // 4. Level-3 Capillaries: [S3_S -> M1_E] (8 parallel capillaries, 16 segs each)
+  const cS3 = findCarina(tr.S3_S, tr.S3_E, 0, 3);
+  const cM1 = findCarina(tr.M1_S, tr.M1_E, 0, 3);
+  const l3Fracs = buildFracs([
+    [tr.S3_S, tr.S3_E, 16],
+    [tr.S3_E, tr.M1_S, 24],
+    [tr.M1_S, tr.M1_E, 16]
+  ], [cS3, cM1]);
+  const l3End = {};
+  for (let pid = 0; pid < 8; pid++) {
+    const parentId = pid & 6;
+    const parentStyle = (parentId & 2) ? "negPi" : "zero";
+    const side = (pid & 1) ? 1 : -1;
+    l3End[pid] = sweepSegment(l3Fracs, pid, 16, side, 3, {
+      startRing: extractHalf(l2End[parentId], parentStyle, side)
+    });
+  }
+
+  // 5. Level-2 Merges: [M1_E -> M2_E] (4 vessels, 20 segs each)
+  const cM2 = findCarina(tr.M2_S, tr.M2_E, 0, 2);
+  const l2MergeFracs = buildFracs([[tr.M1_E, tr.M2_S, 4], [tr.M2_S, tr.M2_E, 22]], [cM2]);
+  const l2MergeEnd = {};
+  for (const pid of [0, 2, 4, 6]) {
+    const side = (pid & 2) ? 1 : -1;
+    l2MergeEnd[pid] = sweepSegment(l2MergeFracs, pid, 20, side, 2, {
+      startMergePair: { left: l3End[pid], right: l3End[pid | 1] }
+    });
+  }
+
+  // 6. Level-1 Merges: [M2_E -> M3_E] (2 vessels, 24 segs each)
+  const cM3 = findCarina(tr.M3_S, tr.M3_E, 0, 1);
+  const l1MergeFracs = buildFracs([[tr.M2_E, tr.M3_S, 4], [tr.M3_S, tr.M3_E, 26]], [cM3]);
+  const l1MergeEnd = {};
+  for (const pid of [0, 4]) {
+    const side = (pid & 4) ? 1 : -1;
+    l1MergeEnd[pid] = sweepSegment(l1MergeFracs, pid, 24, side, 1, {
+      startMergePair: { left: l2MergeEnd[pid], right: l2MergeEnd[pid | 2] }
+    });
+  }
+
+  // 7. Trunk B: [M3_E -> 1.0] (1 vessel, 32 segs, closes loop seamlessly at s = 0)
+  const trunkBFracs = buildFracs([[tr.M3_E, 1.0, 200]]);
+  sweepSegment(trunkBFracs, 0, 32, 0, 0, {
+    startMergePair: { left: l1MergeEnd[0], right: l1MergeEnd[4] }
+  });
 
   const vao = gl.createVertexArray();
   gl.bindVertexArray(vao);
@@ -3172,6 +3394,9 @@ function createRacers(playerIdx, mpRoom = null) {
       aiLaneTimer: 0.5 + (slotIdx * 0.37),
       aiSkill: 0.875 + (slotIdx * 0.023),
       aiItemDelay: 1.5 + (slotIdx * 0.45),
+      branchPath: 0,
+      aiTargetBranch: [0, 3, 4, 7][slotIdx % 4],
+      lastForkAlert: 0,
       worldPos: [0, 0, 0]
     };
   });
@@ -3188,6 +3413,7 @@ function populateRBCs(seed = 1337) {
     const isCluster = (i % 8 === 0);
     game.rbcs.push({
       s: frac * L,
+      branchPath: i % 8,
       baseLat,
       lat: baseLat,
       swayAmp: 0.12 + (i % 4) * 0.05,
@@ -3216,6 +3442,7 @@ function populatePlatelets() {
   for (let i = 0; i < 90; i++) {
     game.platelets.push({
       s: Math.random() * L,
+      branchPath: i % 8,
       phi: Math.random() * Math.PI * 2,
       radFrac: 0.35 + Math.random() * 0.52,
       speed: 24 + Math.random() * 24,
@@ -3223,25 +3450,6 @@ function populatePlatelets() {
       tint: i % 3 === 0 ? [1.0, 0.92, 0.65] : [1.0, 0.80, 0.82]
     });
   }
-  // Visual red blood cells flowing into the 3 arterial splits & out of the 3 venous merges
-  game.branchRbcs = [];
-  const branches = game.track.branches || [];
-  branches.forEach((br, bi) => {
-    const perBranch = 4;
-    for (let k = 0; k < perBranch; k++) {
-      game.branchRbcs.push({
-        branchIdx: bi,
-        u: (k + 0.25) / perBranch,
-        speed: 0.24 + (k % 3) * 0.05,
-        radialOff: ((k % 2 === 0 ? 1 : -1) * 0.22),
-        upOff: -0.25 + (k % 3) * 0.18,
-        scale: clamp(br.baseRadius / 4.2, 0.62, 1.05),
-        rotX: k * 1.3 + bi,
-        rotY: k * 2.1,
-        rotZ: k * 0.7
-      });
-    }
-  });
 }
 
 function spawnParticle(pos, vel, col, size, life) {
@@ -3291,7 +3499,7 @@ function useRacerItem(r) {
       sfx.playBoost(1.15);
       game.camShake = 0.35;
     }
-    const f = game.track.surfaceFrame(r.s, r.lat, r.h + 1.0);
+    const f = game.track.surfaceFrame(r.s, r.lat, r.h + 1.0, r.branchPath);
     for (let i = 0; i < 14; i++) {
       spawnParticle(f.pos, v3Add(v3Scale(f.back, 16 + Math.random()*14), [(Math.random()-0.5)*8, Math.random()*6, (Math.random()-0.5)*8]), [1.0, 0.88, 0.25], 0.45, 0.45);
     }
@@ -3319,12 +3527,13 @@ function useRacerItem(r) {
       target,
       s: spawnS,
       lat: r.lat,
+      branchPath: r.branchPath,
       speed: prSpeed,
       life: 6.5,
       rot: 0
     });
     if (mp.inRace && (r.isPlayer || (mp.isHost() && r.isHostAI))) {
-      mp.send({ type: "event", kind: "antibody", cellIdx: r.defIdx, data: { s: spawnS, lat: r.lat, speed: prSpeed, targetCell: target ? target.defIdx : -1 } });
+      mp.send({ type: "event", kind: "antibody", cellIdx: r.defIdx, data: { s: spawnS, lat: r.lat, bp: r.branchPath, speed: prSpeed, targetCell: target ? target.defIdx : -1 } });
     }
     if (r.isPlayer) sfx.playShoot();
   } else if (id === "net") {
@@ -3333,10 +3542,11 @@ function useRacerItem(r) {
       owner: r,
       s: netS,
       lat: r.lat,
+      branchPath: r.branchPath,
       life: 24.0
     });
     if (mp.inRace && (r.isPlayer || (mp.isHost() && r.isHostAI))) {
-      mp.send({ type: "event", kind: "net", cellIdx: r.defIdx, data: { s: netS, lat: r.lat } });
+      mp.send({ type: "event", kind: "net", cellIdx: r.defIdx, data: { s: netS, lat: r.lat, bp: r.branchPath } });
     }
     if (r.isPlayer) sfx.playHop();
   }
@@ -3425,21 +3635,6 @@ function stepSimulation(dt) {
   // Always animate ambient platelets & RBCs even on menu screen for living bloodstream!
   for (const pl of game.platelets) {
     pl.s = track.wrapS(pl.s + pl.speed * dt);
-  }
-  if (game.branchRbcs) {
-    for (const brbc of game.branchRbcs) {
-      const br = track.branches[brbc.branchIdx];
-      if (!br) continue;
-      if (br.kind === "split") {
-        brbc.u += brbc.speed * dt;
-        if (brbc.u > 0.94) brbc.u = 0.05;
-      } else {
-        brbc.u -= brbc.speed * dt;
-        if (brbc.u < 0.05) brbc.u = 0.94;
-      }
-      brbc.rotX += 0.9 * dt;
-      brbc.rotY += 1.4 * dt;
-    }
   }
   for (const rbc of game.rbcs) {
     rbc.s = track.wrapS(rbc.s + rbc.speed * dt);
@@ -3541,13 +3736,14 @@ function stepSimulation(dt) {
     if (box.respawn > 0) box.respawn = Math.max(0, box.respawn - dt);
   }
 
-  // Update hazards
+  // Update hazards (branch-aware)
   for (let i = game.hazards.length - 1; i >= 0; i--) {
     const hz = game.hazards[i];
     hz.life -= dt;
     if (hz.life <= 0) { game.hazards.splice(i, 1); continue; }
     for (const r of game.racers) {
       if (r === hz.owner && hz.life > 22.8) continue;
+      if (!track.sameBranchAt(r.s, hz.branchPath, r.branchPath)) continue;
       if (Math.abs(track.deltaS(hz.s, r.s)) < 2.8 && Math.abs(hz.lat - r.lat) < 0.22 && r.h < 1.4) {
         triggerRacerHit(r, "NET WEB!");
         game.hazards.splice(i, 1);
@@ -3556,7 +3752,7 @@ function stepSimulation(dt) {
     }
   }
 
-  // Update homing Antibody projectiles
+  // Update homing Antibody projectiles (tracks target through forks!)
   for (let i = game.projectiles.length - 1; i >= 0; i--) {
     const pr = game.projectiles[i];
     pr.life -= dt;
@@ -3565,19 +3761,26 @@ function stepSimulation(dt) {
     if (pr.target) {
       const dl = pr.target.lat - pr.lat;
       pr.lat += clamp(dl, -2.5 * dt, 2.5 * dt);
+      const prSp = track.sampleBranchAt(pr.s, pr.branchPath);
+      if (prSp.bp.jKind === "split" && prSp.bp.jSep < prSp.radius * 0.72) {
+        const bit = prSp.bp.jBit;
+        pr.branchPath = (pr.branchPath & ~bit) | (pr.target.branchPath & bit);
+      }
     }
-    // Blast RBCs out of the way!
+    // Blast RBCs out of the way in the same vessel!
     for (const rbc of game.rbcs) {
+      if (!track.sameBranchAt(pr.s, pr.branchPath, rbc.branchPath)) continue;
       if (Math.abs(track.deltaS(pr.s, rbc.s)) < 3.0 && Math.abs(pr.lat - rbc.lat) < 0.24) {
         rbc.knockTimer = 1.0;
         rbc.knockLatVel = (rbc.lat >= pr.lat ? 1 : -1) * 1.4;
         rbc.knockHVel = 12;
       }
     }
-    // Hit racer
+    // Hit racer in the same vessel
     let hit = false;
     for (const r of game.racers) {
       if (r === pr.owner) continue;
+      if (!track.sameBranchAt(pr.s, pr.branchPath, r.branchPath)) continue;
       if (Math.abs(track.deltaS(pr.s, r.s)) < 3.2 && Math.abs(pr.lat - r.lat) < 0.25 && r.h < 2.2) {
         triggerRacerHit(r, "TAGGED BY ANTIBODY!");
         hit = true;
@@ -3603,9 +3806,10 @@ function stepSimulation(dt) {
         r.speed = lerp(r.speed, nt.speed || 0, Math.min(1, dt * 12));
         r.steerVisual = lerp(r.steerVisual, nt.steerVisual || 0, Math.min(1, dt * 14));
         r.spinAngle = lerp(r.spinAngle, nt.spinAngle || 0, Math.min(1, dt * 14));
+        if (Number.isInteger(nt.bp)) r.branchPath = nt.bp;
       }
       if ((r.boostTimer > 0 && Math.random() < 0.7) || (r.speed > 40 && Math.random() < 0.2)) {
-        const rf = track.surfaceFrame(r.s, r.lat, r.h + 1.25);
+        const rf = track.surfaceFrame(r.s, r.lat, r.h + 1.25, r.branchPath);
         spawnParticle(v3Add(rf.pos, v3Scale(rf.back, 1.5)), v3Scale(rf.back, 12), r.def.wakeColor, 0.20, 0.30);
       }
     } else {
@@ -3614,10 +3818,11 @@ function stepSimulation(dt) {
   }
   mp.broadcastTick(dt);
 
-  // Racer-to-racer gentle Mario Kart bumping
+  // Racer-to-racer gentle Mario Kart bumping (branch-aware)
   for (let i = 0; i < game.racers.length; i++) {
     for (let j = i + 1; j < game.racers.length; j++) {
       const a = game.racers[i], b = game.racers[j];
+      if (!track.sameBranchAt(a.s, a.branchPath, b.branchPath)) continue;
       const ds = track.deltaS(a.s, b.s);
       const dlat = b.lat - a.lat;
       if (Math.abs(ds) < 3.2 && Math.abs(dlat) < 0.24 && Math.abs(a.h - b.h) < 1.8) {
@@ -3663,7 +3868,7 @@ function triggerRacerHit(r, label) {
   r.driftTime = 0;
   r.driftLevel = 0;
   r.vh = 7.5;
-  const f = game.track.surfaceFrame(r.s, r.lat, r.h + 1.2);
+  const f = game.track.surfaceFrame(r.s, r.lat, r.h + 1.2, r.branchPath);
   for (let i = 0; i < 12; i++) {
     spawnParticle(f.pos, [(Math.random()-0.5)*14, 4 + Math.random()*8, (Math.random()-0.5)*14], [1.0, 0.25, 0.32], 0.38, 0.5);
   }
@@ -3678,7 +3883,10 @@ function triggerRacerHit(r, label) {
 function updateRacer(r, dt, leaderProg) {
   const track = game.track;
   const L = track.totalLength;
+  const tr = track.tree;
   const phys = r.def.phys;
+  const spNow = track.sampleBranchAt(r.s, r.branchPath);
+  const fracNow = spNow.frac;
 
   if (r.invulnTimer > 0) r.invulnTimer = Math.max(0, r.invulnTimer - dt);
   if (r.starTimer > 0) r.starTimer = Math.max(0, r.starTimer - dt);
@@ -3726,26 +3934,52 @@ function updateRacer(r, dt, leaderProg) {
     }
     keys.driftQueued = false;
     prevDriftKey = wantDrift;
+
+    // Brief Lap-1 cue when approaching the first Y-bifurcation
+    if (r.lap <= 1 && r.lastForkAlert === 0 && fracNow >= tr.S1_S - 0.018 && fracNow < tr.S1_S) {
+      r.lastForkAlert = 1;
+      showAlert("CAPILLARY FORKS • STEER ◄ OR ►", 1.7);
+    }
   } else {
-    // Smart AI controller: avoids RBCs, grabs boost pads, drifts corners!
+    // Smart AI controller: chooses branching capillary routes, avoids RBCs, grabs boosts, drifts turns!
     gas = 1;
     r.aiLaneTimer -= dt;
     if (r.aiLaneTimer <= 0) {
       r.aiLaneTimer = 0.7 + Math.random() * 1.4;
-      r.aiTargetLat = (Math.random() - 0.5) * 1.2;
+      r.aiTargetLat = (Math.random() - 0.5) * 1.1;
     }
 
-    // Look ahead for boost pads
+    // Steer into chosen Left/Right daughter vessel ahead of each of the 3 Y-splits
+    let forkLatBias = null;
+    const splits = [
+      [tr.S1_S, tr.S1_E, 4, 0.024],
+      [tr.S2_S, tr.S2_E, 2, 0.016],
+      [tr.S3_S, tr.S3_E, 1, 0.012]
+    ];
+    for (const [fS, fE, bit, lead] of splits) {
+      if (fracNow >= fS - lead && fracNow <= fE) {
+        const inOpenThroat = (spNow.bp.jKind !== "split") || (spNow.bp.jSep < spNow.radius * 0.72);
+        if (inOpenThroat) {
+          const wantSide = (r.aiTargetBranch & bit) ? 1 : -1;
+          forkLatBias = wantSide * 0.56;
+        }
+        break;
+      }
+    }
+
+    // Look ahead for boost pads on this branch
     for (const bp of track.boostPads) {
+      if (!track.sameBranchAt(bp.s, bp.branchPath, r.branchPath)) continue;
       const ds = track.deltaS(r.s, bp.s);
       if (ds > 8 && ds < 42 && Math.abs(bp.lat - r.lat) < 0.55) {
         r.aiTargetLat = bp.lat;
       }
     }
 
-    // Dodge upcoming RBCs!
+    // Dodge upcoming RBCs on this branch!
     let dodgeForce = 0;
     for (const rbc of game.rbcs) {
+      if (!track.sameBranchAt(rbc.s, rbc.branchPath, r.branchPath)) continue;
       const ds = track.deltaS(r.s, rbc.s);
       if (ds > 2 && ds < 34) {
         const dlat = r.lat - rbc.lat;
@@ -3756,16 +3990,16 @@ function updateRacer(r, dt, leaderProg) {
         }
       }
     }
-    // Keep away from edges when dodging
     if (r.lat > 0.65 && dodgeForce > 0) dodgeForce = -1.2;
     if (r.lat < -0.65 && dodgeForce < 0) dodgeForce = 1.2;
 
-    const desiredLat = clamp(r.aiTargetLat + dodgeForce * 0.45, -0.78, 0.78);
+    const baseTarget = forkLatBias !== null ? forkLatBias : r.aiTargetLat;
+    const desiredLat = clamp(baseTarget + dodgeForce * (forkLatBias !== null ? 0.25 : 0.45), -0.78, 0.78);
     steer = clamp((desiredLat - r.lat) * 3.4, -1, 1);
 
-    // AI drifts in sharp turns
+    // AI drifts in sharp turns (skip drifting inside tight Y-splits so fork entry stays crisp)
     const aheadCurv = track.sampleAt(r.s + 16).curv;
-    if (Math.abs(aheadCurv) > 0.14 && r.speed > 38) {
+    if (forkLatBias === null && Math.abs(aheadCurv) > 0.14 && r.speed > 38) {
       wantDrift = true;
       steer = clamp(steer + Math.sign(aheadCurv) * 0.4, -1, 1);
     }
@@ -3824,7 +4058,7 @@ function updateRacer(r, dt, leaderProg) {
 
     // Emit drift sparks!
     if (r.h <= 0.15 && Math.random() < 0.72) {
-      const f = track.surfaceFrame(r.s, r.lat, 0.35);
+      const f = track.surfaceFrame(r.s, r.lat, 0.35, r.branchPath);
       const sparkCol = r.driftLevel === 3 ? [1.0, 0.34, 0.85]
                      : r.driftLevel === 2 ? [1.0, 0.65, 0.12]
                      : r.driftLevel === 1 ? [0.22, 0.92, 1.0]
@@ -3858,18 +4092,31 @@ function updateRacer(r, dt, leaderProg) {
   r.speed = clamp(r.speed, 0, topSpeed + 5);
 
   // Lateral steering + centrifugal curve pull (feels authentically like Mario Kart!)
-  const spNow = track.sampleAt(r.s);
   let effectiveSteer = steer;
   if (r.drifting) {
-    // In a drift, base direction leans into driftDir while player modulates tight/wide
     effectiveSteer = r.driftDir * 0.68 + steer * 0.58;
   }
   const speedSteerScale = clamp(r.speed / 21, 0.25, 1.0);
-  const radSteerScale = clamp(spNow.radius / 13.5, 0.50, 1.12);
-  const targetLatVel = effectiveSteer * phys.turnRate * 0.56 * speedSteerScale * radSteerScale - spNow.curv * (r.speed * 0.011);
+  const radSteerScale = clamp(spNow.radius / 12.0, 0.55, 1.12);
+  const targetLatVel = effectiveSteer * phys.turnRate * 0.58 * speedSteerScale * radSteerScale - spNow.curv * (r.speed * 0.011);
   const steerLerp = r.drifting ? 7.5 : ((!useAI && (keys.touchSteerActive || tilt.enabled)) ? 13.5 : 9.5);
   r.latVel = lerp(r.latVel, targetLatVel, Math.min(1, dt * steerLerp));
   r.lat += r.latVel * dt;
+
+  // Continuous zero-jump sibling switching inside any open Y-split or Y-merge chamber!
+  const bpNow = spNow.bp;
+  if (bpNow.jKind && bpNow.jSep < spNow.radius * 0.71) {
+    const xFromParent = bpNow.jSide * bpNow.jSep + spNow.radius * Math.sin(r.lat * 0.88);
+    if (bpNow.jSide * xFromParent < 0) {
+      r.branchPath ^= bpNow.jBit;
+      const newSide = -bpNow.jSide;
+      const sinArg = clamp((xFromParent - newSide * bpNow.jSep) / spNow.radius, -0.92, 0.92);
+      r.lat = Math.asin(sinArg) / 0.88;
+    } else if (bpNow.jKind === "split" && bpNow.jSep > spNow.radius * 0.40 && Math.abs(xFromParent) < spNow.radius * 0.16) {
+      // Gentle hydrodynamic deflection off the carina divider nose
+      r.lat += bpNow.jSide * dt * 0.95;
+    }
+  }
 
   // Wall cushion bounce at edges of vessel floor arc
   if (r.lat > 0.94) { r.lat = 0.94; r.latVel = Math.min(0, r.latVel * -0.35); }
@@ -3916,6 +4163,7 @@ function updateRacer(r, dt, leaderProg) {
     }
     r.lap += 1;
     r.lapStartTime = game.raceTime;
+    if (useAI) r.aiTargetBranch = Math.floor(Math.random() * 8);
     if (r.isPlayer && !r.finished) {
       if (r.lap === 2) {
         sfx.playLap(false);
@@ -3932,9 +4180,10 @@ function updateRacer(r, dt, leaderProg) {
     }
   }
 
-  // Boost Pad collisions
+  // Boost Pad collisions (branch-aware)
   for (const bp of track.boostPads) {
-    if (Math.abs(track.deltaS(bp.s, r.s)) < 4.0 && Math.abs(bp.lat - r.lat) < 0.26 && r.h < 1.2) {
+    if (!track.sameBranchAt(bp.s, bp.branchPath, r.branchPath)) continue;
+    if (Math.abs(track.deltaS(bp.s, r.s)) < 4.0 && Math.abs(bp.lat - r.lat) < 0.28 && r.h < 1.2) {
       const wasBoosting = r.boostTimer > 0.3;
       r.boostTimer = Math.max(r.boostTimer, 1.05);
       r.boostPower = Math.max(r.boostPower, 18);
@@ -3945,12 +4194,13 @@ function updateRacer(r, dt, leaderProg) {
     }
   }
 
-  // Bio-Item Capsule pickups
+  // Bio-Item Capsule pickups (branch-aware)
   for (const box of track.itemBoxes) {
     if (box.respawn > 0) continue;
-    if (Math.abs(track.deltaS(box.s, r.s)) < 2.8 && Math.abs(box.lat - r.lat) < 0.20 && r.h < 2.6) {
+    if (!track.sameBranchAt(box.s, box.branchPath, r.branchPath)) continue;
+    if (Math.abs(track.deltaS(box.s, r.s)) < 2.8 && Math.abs(box.lat - r.lat) < 0.24 && r.h < 2.6) {
       box.respawn = 5.5;
-      const bf = track.surfaceFrame(box.s, box.lat, 1.6);
+      const bf = track.surfaceFrame(box.s, box.lat, 1.6, box.branchPath);
       for (let k = 0; k < 10; k++) {
         spawnParticle(bf.pos, [(Math.random()-0.5)*14, Math.random()*10, (Math.random()-0.5)*14], [1.0, 0.90, 0.30], 0.34, 0.42);
       }
@@ -3961,10 +4211,11 @@ function updateRacer(r, dt, leaderProg) {
     }
   }
 
-  // Red Blood Cell (RBC) Collisions!
+  // Red Blood Cell (RBC) Collisions (branch-aware!)
   for (let ri = 0; ri < game.rbcs.length; ri++) {
     const rbc = game.rbcs[ri];
     if (rbc.knockTimer > 0.4) continue;
+    if (!track.sameBranchAt(rbc.s, rbc.branchPath, r.branchPath)) continue;
     const dS = Math.abs(track.deltaS(r.s, rbc.s));
     const dArc = Math.abs(r.lat - rbc.lat) * 0.88 * spNow.radius;
     const hitArc = Math.min(2.38 * rbc.scale, spNow.radius * 0.48);
@@ -3981,7 +4232,7 @@ function updateRacer(r, dt, leaderProg) {
 
       if (r.starTimer > 0) {
         if (r.isPlayer) sfx.playSmashRBC();
-        const rf = track.surfaceFrame(rbc.s, rbc.lat, rbc.h);
+        const rf = track.surfaceFrame(rbc.s, rbc.lat, rbc.h, rbc.branchPath);
         for (let k = 0; k < 10; k++) {
           spawnParticle(rf.pos, [(Math.random()-0.5)*16, 4 + Math.random()*10, (Math.random()-0.5)*16], [1.0, 0.85, 0.22], 0.42, 0.45);
         }
@@ -3994,7 +4245,7 @@ function updateRacer(r, dt, leaderProg) {
 
   // Hydrodynamic plasma wake bubbles during high speed & boost
   if ((r.boostTimer > 0 && Math.random() < 0.82) || (r.speed > 40 && Math.random() < 0.28)) {
-    const f = track.surfaceFrame(r.s, r.lat, r.h + 1.25);
+    const f = track.surfaceFrame(r.s, r.lat, r.h + 1.25, r.branchPath);
     const col = r.starTimer > 0
       ? [0.5 + 0.5*Math.sin(game.time*16), 0.5 + 0.5*Math.sin(game.time*16+2.1), 0.5 + 0.5*Math.sin(game.time*16+4.2)]
       : (r.boostTimer > 0 ? [0.65, 0.96, 1.0] : r.def.wakeColor);
@@ -4100,21 +4351,22 @@ function updateCamera(dt) {
   const player = game.racers.find(r => r.isPlayer);
   if (!player) return;
   const track = game.track;
-  const f = track.surfaceFrame(player.s, player.lat, player.h);
-  const fAhead = track.surfaceFrame(player.s + 17, player.lat * 0.55, 1.4);
+  const bp = player.branchPath;
+  const f = track.surfaceFrame(player.s, player.lat, player.h, bp);
+  const fAhead = track.surfaceFrame(player.s + 17, player.lat * 0.55, 1.4, bp);
 
-  const spNowCam = track.sampleAt(player.s);
+  const spNowCam = track.sampleBranchAt(player.s, bp);
   const radScale = clamp(spNowCam.radius / 14.0, 0.72, 1.04);
   const boostPull = player.boostTimer > 0 ? 1.6 : 0;
   const backDist = ((game.closeCam ? 7.2 : 10.2) * radScale) + boostPull;
-  const spBack = track.sampleAt(player.s - backDist);
+  const spBack = track.sampleBranchAt(player.s - backDist, bp);
   const rawUp = ((game.closeCam ? 3.2 : 4.3) * clamp(spBack.radius / 13.8, 0.68, 1.04)) + player.h * 0.15;
   const upHeight = Math.min(rawUp, spBack.radius * 0.56);
 
   // Keep camera comfortably inside the curved blood vessel (even in the ultra-tight capillary core)
   const latLimit = clamp(spBack.radius / 9.2, 0.36, 0.70);
   const camLat = clamp(player.lat * 0.62, -latLimit, latLimit);
-  const fBack = track.surfaceFrame(player.s - backDist, camLat, upHeight);
+  const fBack = track.surfaceFrame(player.s - backDist, camLat, upHeight, bp);
   let desiredPos = fBack.pos;
 
   if (game.camShake > 0) {
@@ -4154,7 +4406,10 @@ function drawMinimap() {
   const w = minimapCanvas.width, h = minimapCanvas.height;
   ctx.clearRect(0, 0, w, h);
 
-  const b = game.track.bounds;
+  const track = game.track;
+  const L = track.totalLength;
+  const tr = track.tree;
+  const b = track.bounds;
   const pad = 16;
   const span = Math.max(b.maxX - b.minX, b.maxZ - b.minZ) || 1;
   const scale = (Math.min(w, h) - pad * 2) / span;
@@ -4162,51 +4417,51 @@ function drawMinimap() {
   const oy = (h - (b.maxZ - b.minZ) * scale) * 0.5;
   const toXY = (p) => [ox + (p[0] - b.minX) * scale, oy + (p[2] - b.minZ) * scale];
 
-  // 3 nested capillary-bed branches diverging as artery narrows & merging into venous return
-  const brs = game.track.branches || [];
-  if (brs.length >= 6) {
-    const pairs = [[0, 5, 1], [1, 4, -1], [2, 3, 1]];
-    for (const [si, mi, sideSign] of pairs) {
-      const bS = brs[si], bM = brs[mi];
-      const fS0 = bS.frames[0], fS1 = bS.frames[Math.floor(bS.frames.length * 0.65)];
-      const fM1 = bM.frames[Math.floor(bM.frames.length * 0.65)], fM0 = bM.frames[0];
-      const [x0, y0] = toXY(fS0.pos);
-      const [x1, y1] = toXY(fS1.pos);
-      const [x2, y2] = toXY(fM1.pos);
-      const [x3, y3] = toXY(fM0.pos);
-      ctx.beginPath();
-      ctx.moveTo(x0, y0);
-      ctx.bezierCurveTo(x1, y1, x2, y2, x3, y3);
-      ctx.lineWidth = sideSign > 0 ? 2.4 : 2.0;
-      ctx.strokeStyle = "rgba(255, 208, 112, 0.62)";
-      ctx.stroke();
-    }
-  }
+  ctx.lineCap = "round";
+  ctx.lineJoin = "round";
 
-  // Track outline
-  ctx.beginPath();
-  const samples = game.track.samples;
-  for (let i = 0; i < samples.length; i += 4) {
-    const [x, y] = toXY(samples[i].pos);
-    if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+  const strokeSeg = (f0, f1, steps, pathId, lw, style) => {
+    ctx.beginPath();
+    for (let i = 0; i <= steps; i++) {
+      const f = f0 + (f1 - f0) * (i / steps);
+      const sp = track.sampleBranchAt(f * L, pathId);
+      const [x, y] = toXY(sp.pos);
+      if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+    }
+    ctx.lineWidth = lw;
+    ctx.strokeStyle = style;
+    ctx.stroke();
+  };
+
+  // Single-trunk outer glow + crisp core (Aortic Archway -> Split 1, Merge 3 -> Venous -> Coronary -> Start)
+  strokeSeg(0.0, tr.S1_S, 32, 0, 6.4, "rgba(255, 110, 125, 0.32)");
+  strokeSeg(tr.M3_E, 1.0, 56, 0, 6.4, "rgba(92, 220, 245, 0.28)");
+  strokeSeg(0.0, tr.S1_S, 32, 0, 3.0, "rgba(255, 224, 215, 0.88)");
+  strokeSeg(tr.M3_E, 0.77, 28, 0, 3.2, "rgba(155, 242, 255, 0.85)");
+  strokeSeg(0.77, 1.0, 28, 0, 3.0, "rgba(255, 210, 225, 0.88)");
+
+  // 3-level binary capillary tree: 1 -> 2 -> 4 -> 8 -> 4 -> 2 -> 1
+  for (const pid of [0, 4]) {
+    strokeSeg(tr.S1_S, tr.S2_S, 14, pid, 2.4, "rgba(255, 198, 108, 0.78)");
+    strokeSeg(tr.M2_E, tr.M3_E, 14, pid, 2.4, "rgba(165, 225, 220, 0.78)");
   }
-  ctx.closePath();
-  ctx.lineWidth = 7;
-  ctx.strokeStyle = "rgba(255, 110, 125, 0.35)";
-  ctx.stroke();
-  ctx.lineWidth = 3;
-  ctx.strokeStyle = "rgba(255, 224, 215, 0.82)";
-  ctx.stroke();
+  for (const pid of [0, 2, 4, 6]) {
+    strokeSeg(tr.S2_S, tr.S3_S, 10, pid, 1.8, "rgba(255, 214, 122, 0.82)");
+    strokeSeg(tr.M1_E, tr.M2_E, 10, pid, 1.8, "rgba(220, 225, 175, 0.82)");
+  }
+  for (let pid = 0; pid < 8; pid++) {
+    strokeSeg(tr.S3_S, tr.M1_E, 14, pid, 1.25, "rgba(255, 232, 152, 0.85)");
+  }
 
   // Start line tick
-  const [sx, sy] = toXY(samples[0].pos);
+  const [sx, sy] = toXY(track.samples[0].pos);
   ctx.fillStyle = "#ffe047";
   ctx.fillRect(sx - 4, sy - 2, 8, 4);
 
-  // Racer dots (draw player last on top)
+  // Racer dots plotted at their true active branch position (draw player last on top)
   const ordered = [...game.racers].sort((a, b) => (a.isPlayer ? 1 : -1));
   for (const r of ordered) {
-    const sp = game.track.sampleAt(r.s);
+    const sp = track.sampleBranchAt(r.s, r.branchPath);
     const [rx, ry] = toXY(sp.pos);
     ctx.beginPath();
     ctx.arc(rx, ry, r.isPlayer ? 5.5 : 4.0, 0, Math.PI * 2);
@@ -4421,8 +4676,8 @@ function renderScene() {
     return (dx*dx + dy*dy + dz*dz) < maxD*maxD;
   };
 
-  // Start/Finish Endothelial Valve Arch + Milestone Rings
-  const archPositions = [0, L*0.25, L*0.50, L*0.75];
+  // Start/Finish Endothelial Valve Arch + Milestone Rings (placed cleanly on single-trunk vessels)
+  const archPositions = [0, L*0.202, L*0.562, L*0.785];
   archPositions.forEach((as, idx) => {
     const sp = track.sampleAt(as);
     if (!isNear(sp.pos, 230)) return;
@@ -4433,54 +4688,30 @@ function renderScene() {
 
   // Valve Jump Ramps
   for (const rm of track.ramps) {
-    const f = track.surfaceFrame(rm.s, rm.lat, 0.02);
+    const f = track.surfaceFrame(rm.s, rm.lat, 0.02, rm.branchPath || 0);
     if (!isNear(f.pos, 200)) continue;
     const m = mat4FromBasis(f.pos, f.right, f.up, f.back, 1, 1, 1);
     drawMesh(sharedMeshes.ramp, m, [1, 1, 1], [0.16, 0.12, 0.05], 1.0, 40, 0.5);
   }
 
-  // Red Blood Cells (Photorealistic Glossy Biconcave Erythrocytes!)
+  // Red Blood Cells (Photorealistic Glossy Biconcave Erythrocytes flowing through all 8 capillaries!)
   gl.enable(gl.CULL_FACE);
   for (const rbc of game.rbcs) {
-    const f = track.surfaceFrame(rbc.s, rbc.lat, rbc.h + rbc.knockH);
+    const f = track.surfaceFrame(rbc.s, rbc.lat, rbc.h + rbc.knockH, rbc.branchPath);
     if (!isNear(f.pos, 195)) continue;
-    let m = mat4FromBasis(f.pos, f.right, f.up, f.back, rbc.scale, rbc.scale, rbc.scale);
+    const visScale = rbc.scale * clamp(f.radius / 5.4, 0.66, 1.0);
+    let m = mat4FromBasis(f.pos, f.right, f.up, f.back, visScale, visScale, visScale);
     m = mat4Mul(m, mat4RotateY(rbc.rotY));
     m = mat4Mul(m, mat4RotateX(rbc.rotX));
     m = mat4Mul(m, mat4RotateZ(rbc.rotZ));
     drawMesh(sharedMeshes.rbc, m, [1.0, 1.0, 1.0], [0.13, 0.01, 0.015], 1.0, 68.0, 0.42);
   }
 
-  // Streaming RBCs diverging into the 3 arterial branches & converging out of the 3 venous merges
-  if (game.branchRbcs) {
-    for (const brbc of game.branchRbcs) {
-      const br = track.branches[brbc.branchIdx];
-      if (!br) continue;
-      const frames = br.frames;
-      const fIdx = brbc.u * (frames.length - 1);
-      const i0 = clamp(Math.floor(fIdx), 0, frames.length - 2);
-      const frac = fIdx - i0;
-      const f0 = frames[i0], f1 = frames[i0 + 1];
-      const basePos = v3Lerp(f0.pos, f1.pos, frac);
-      const rad = lerp(f0.radius, f1.radius, frac);
-      const pos = v3Add(basePos, v3Add(
-        v3Scale(f0.R, rad * brbc.radialOff),
-        v3Scale(f0.U, rad * brbc.upOff)
-      ));
-      if (!isNear(pos, 185)) continue;
-      let m = mat4FromBasis(pos, f0.R, f0.U, v3Scale(f0.T, -1), brbc.scale, brbc.scale, brbc.scale);
-      m = mat4Mul(m, mat4RotateY(brbc.rotY));
-      m = mat4Mul(m, mat4RotateX(brbc.rotX));
-      m = mat4Mul(m, mat4RotateZ(brbc.rotZ));
-      drawMesh(sharedMeshes.rbc, m, [1.0, 1.0, 1.0], [0.14, 0.01, 0.015], 1.0, 68.0, 0.42);
-    }
-  }
-
-  // Ambient Plasma Motes / Platelets (delicate shimmering particles, culled near camera lens)
+  // Ambient Plasma Motes / Platelets (delicate shimmering particles flowing across all branches)
   for (const pl of game.platelets) {
-    const sp = track.sampleAt(pl.s);
+    const sp = track.sampleBranchAt(pl.s, pl.branchPath);
     const cp = Math.cos(pl.phi), sphi = Math.sin(pl.phi);
-    const rad = v3Add(v3Scale(sp.R, cp), v3Scale(sp.U, sphi));
+    const rad = v3Add(v3Scale(sp.trunkR, cp), v3Scale(sp.trunkU, sphi));
     const p = v3Add(sp.pos, v3Scale(rad, sp.radius * pl.radFrac));
     const dx = p[0]-camP[0], dy = p[1]-camP[1], dz = p[2]-camP[2];
     const d2 = dx*dx + dy*dy + dz*dz;
@@ -4491,7 +4722,7 @@ function renderScene() {
 
   // Homing Y-Antibody Projectiles
   for (const pr of game.projectiles) {
-    const f = track.surfaceFrame(pr.s, pr.lat, 1.45);
+    const f = track.surfaceFrame(pr.s, pr.lat, 1.45, pr.branchPath || 0);
     if (!isNear(f.pos, 190)) continue;
     let m = mat4FromBasis(f.pos, f.right, f.up, f.back, 1, 1, 1);
     m = mat4Mul(m, mat4RotateY(pr.rot));
@@ -4500,7 +4731,7 @@ function renderScene() {
 
   // NET Chromatin Web Hazards
   for (const hz of game.hazards) {
-    const f = track.surfaceFrame(hz.s, hz.lat, 0.08);
+    const f = track.surfaceFrame(hz.s, hz.lat, 0.08, hz.branchPath || 0);
     if (!isNear(f.pos, 170)) continue;
     const m = mat4FromBasis(f.pos, f.right, f.up, f.back, 1, 1, 1);
     drawMesh(sharedMeshes.net, m, [1, 1, 1], [0.18, 0.42, 0.52], 1.0, 36, 0.75);
@@ -4509,7 +4740,7 @@ function renderScene() {
   // Immune Cell Racers — Opaque Internal Anatomy (Nuclei, Granules, Surface Receptors/Antibodies)
   const racerMatrices = [];
   for (const r of game.racers) {
-    const f = track.surfaceFrame(r.s, r.lat, r.h);
+    const f = track.surfaceFrame(r.s, r.lat, r.h, r.branchPath);
     r.worldPos = f.pos;
     const hitPulse = r.invulnTimer > 0 ? (0.5 + 0.5 * Math.sin(game.time * 28)) : 0;
     const bob = Math.sin(game.time * 4.8 + r.defIdx * 1.7) * 0.11;
@@ -4548,15 +4779,16 @@ function renderScene() {
 
   // Soft Ground Contact Shadows under Immune Cells & RBCs
   for (const r of game.racers) {
-    const sf = track.surfaceFrame(r.s, r.lat, 0.06);
+    const sf = track.surfaceFrame(r.s, r.lat, 0.06, r.branchPath);
     const sc = clamp(1.0 - r.h * 0.08, 0.45, 1.0) * (r.def.id === "macrophage" ? 1.2 : 1.0);
     const sm = mat4FromBasis(sf.pos, sf.right, sf.up, sf.back, 1.55 * sc, 0.04, 1.75 * sc);
     drawMesh(sharedMeshes.sphere, sm, [0.06, 0.01, 0.03], [0, 0, 0], 0.34 * sc, 8, 0.0);
   }
   for (const rbc of game.rbcs) {
-    const sf = track.surfaceFrame(rbc.s, rbc.lat, 0.05);
+    const sf = track.surfaceFrame(rbc.s, rbc.lat, 0.05, rbc.branchPath);
     if (!isNear(sf.pos, 150)) continue;
-    const sc = clamp(1.0 - (rbc.h + rbc.knockH) * 0.07, 0.35, 1.0) * rbc.scale;
+    const visScale = rbc.scale * clamp(sf.radius / 5.4, 0.66, 1.0);
+    const sc = clamp(1.0 - (rbc.h + rbc.knockH) * 0.07, 0.35, 1.0) * visScale;
     const sm = mat4FromBasis(sf.pos, sf.right, sf.up, sf.back, 1.70 * sc, 0.04, 1.70 * sc);
     drawMesh(sharedMeshes.sphere, sm, [0.10, 0.01, 0.02], [0, 0, 0], 0.32 * sc, 8, 0.0);
   }
@@ -4564,9 +4796,10 @@ function renderScene() {
   // Glowing Bioluminescent Boost Flow Chevrons on Vessel Floor
   const pulseB = 0.42 + 0.26 * Math.sin(game.time * 7.5);
   for (const bp of track.boostPads) {
-    const f = track.surfaceFrame(bp.s, bp.lat, 0.09);
+    const f = track.surfaceFrame(bp.s, bp.lat, 0.09, bp.branchPath || 0);
     if (!isNear(f.pos, 195)) continue;
-    const m = mat4FromBasis(f.pos, f.right, f.up, f.back, 1.25, 1, 1.35);
+    const bScale = clamp(f.radius / 7.2, 0.68, 1.0);
+    const m = mat4FromBasis(f.pos, f.right, f.up, f.back, 1.25 * bScale, 1, 1.35 * bScale);
     drawMesh(sharedMeshes.boostPad, m, [0.75, 1.0, 1.0], [pulseB * 0.55, pulseB * 1.15, pulseB * 1.10], 0.82, 48, 0.7);
   }
 
@@ -4574,7 +4807,7 @@ function renderScene() {
   for (const box of track.itemBoxes) {
     if (box.respawn > 0) continue;
     const hover = 1.60 + Math.sin(game.time * 3.6 + box.s) * 0.30;
-    const f = track.surfaceFrame(box.s, box.lat, hover);
+    const f = track.surfaceFrame(box.s, box.lat, hover, box.branchPath || 0);
     if (!isNear(f.pos, 185)) continue;
     let m = mat4FromBasis(f.pos, f.right, f.up, f.back, 1, 1, 1);
     m = mat4Mul(m, mat4RotateY(game.time * 2.5 + box.s * 0.1));
@@ -4857,6 +5090,7 @@ const mp = {
         const r = game.racers.find(x => x.defIdx === rs.cellIdx);
         if (!r || !r.isRemote) continue;
         r.netTarget = rs;
+        if (Number.isInteger(rs.bp)) r.branchPath = rs.bp;
         r.drifting = !!rs.drifting;
         r.driftLevel = rs.driftLevel || 0;
         r.boostTimer = rs.boostTimer || 0;
@@ -4886,6 +5120,7 @@ const mp = {
           target,
           s: msg.data.s,
           lat: msg.data.lat,
+          branchPath: msg.data.bp || 0,
           speed: msg.data.speed || 120,
           life: 6.5,
           rot: 0
@@ -4895,6 +5130,7 @@ const mp = {
           owner: owner || null,
           s: msg.data.s,
           lat: msg.data.lat,
+          branchPath: msg.data.bp || 0,
           life: 24.0
         });
       } else if (msg.kind === "rbc_knock" && msg.data) {
@@ -4946,6 +5182,7 @@ const mp = {
           s: Math.round(r.s * 100) / 100,
           lat: Math.round(r.lat * 1000) / 1000,
           h: Math.round(r.h * 100) / 100,
+          bp: r.branchPath,
           speed: Math.round(r.speed * 10) / 10,
           steerVisual: Math.round(r.steerVisual * 100) / 100,
           spinAngle: Math.round(r.spinAngle * 100) / 100,
