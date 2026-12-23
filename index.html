@@ -1081,15 +1081,15 @@ const RACER_DEFS = [
     id: "macrophage",
     name: "Macrophage",
     tag: "Phagocyte • High Speed",
-    bio: "Undulating golden amoeboid pseudopods & kidney nucleus. High top speed with light, buoyant handling.",
+    bio: "Undulating golden amoeboid pseudopods & kidney nucleus. High top speed with balanced, steady handling.",
     icon: "🛡️",
     swatchBg: "linear-gradient(135deg, #ffe27a, #e67c19)",
     bodyColor: [1.0, 0.76, 0.28],
     nucleusColor: [0.64, 0.26, 0.08],
     wakeColor: [1.0, 0.80, 0.28],
     mapColor: "#ffb833",
-    stats: { speed: 5, accel: 2, handling: 3, weight: 2 },
-    phys: { maxSpeed: 58.5, accel: 29, turnRate: 2.08, driftCharge: 0.95, stunScale: 0.78, mass: 0.78 }
+    stats: { speed: 5, accel: 2, handling: 3, weight: 3 },
+    phys: { maxSpeed: 58.5, accel: 29, turnRate: 2.08, driftCharge: 0.95, stunScale: 0.78, mass: 0.98 }
   },
   {
     id: "bcell",
@@ -1850,14 +1850,15 @@ class VascularTrack {
     ];
 
     // Exact 3-level binary tree split/merge schedule (normalized s / totalLength)
+    // Generous straight approach necks before Split 2 & Split 3 so every fork is unmistakable!
     // 1 -> 2 (S1) -> 4 (S2) -> 8 (S3) parallel capillaries -> 4 (M1) -> 2 (M2) -> 1 (M3)
     this.tree = {
-      S1_S: 0.215, S1_E: 0.268, O1: 30.0,
-      S2_S: 0.276, S2_E: 0.314, O2: 15.0,
-      S3_S: 0.322, S3_E: 0.344, O3:  7.5,
-      M1_S: 0.416, M1_E: 0.438,
-      M2_S: 0.446, M2_E: 0.484,
-      M3_S: 0.492, M3_E: 0.545,
+      S1_S: 0.190, S1_E: 0.240, O1: 30.0,
+      S2_S: 0.260, S2_E: 0.302, O2: 15.5,
+      S3_S: 0.320, S3_E: 0.354, O3:  7.8,
+      M1_S: 0.414, M1_E: 0.448,
+      M2_S: 0.466, M2_E: 0.508,
+      M3_S: 0.526, M3_E: 0.576,
       R_L1: 9.4, R_L2: 6.4, R_L3: 4.1
     };
 
@@ -1866,7 +1867,10 @@ class VascularTrack {
     this.boostPads = [];
     this.itemBoxes = [];
     this.ramps = [];
+    this.carinas = { s1: 0.212, s2: 0.281, s3: 0.338 };
+    this.forkBeacons = [];
     this.buildSpline(620);
+    this.buildForkBeacons();
     this.populateTrackFeatures();
   }
 
@@ -2029,7 +2033,8 @@ class VascularTrack {
   }
 
   // Compute exact 3-level binary branch offset, slope, radius blend weights, and active fork/merge info
-  branchParamsFrac(frac, pathId = 0) {
+  // Optional maxLevel (0..3) masks deeper split offsets for unbiased camera framing ahead of forks!
+  branchParamsFrac(frac, pathId = 0, maxLevel = 3) {
     const tr = this.tree;
     const p = pathId & 7;
     const b0 = (p & 4) ? 1 : -1;
@@ -2055,8 +2060,12 @@ class VascularTrack {
       else { w3 = 1 - this._sstep(tr.M1_S, tr.M1_E, frac); dw3 = -this._dsstep(tr.M1_S, tr.M1_E, frac); }
     }
 
-    const off = b0 * tr.O1 * w1 + b1 * tr.O2 * w2 + b2 * tr.O3 * w3;
-    const doffDfrac = b0 * tr.O1 * dw1 + b1 * tr.O2 * dw2 + b2 * tr.O3 * dw3;
+    const m1 = maxLevel >= 1 ? w1 : 0, dm1 = maxLevel >= 1 ? dw1 : 0;
+    const m2 = maxLevel >= 2 ? w2 : 0, dm2 = maxLevel >= 2 ? dw2 : 0;
+    const m3 = maxLevel >= 3 ? w3 : 0, dm3 = maxLevel >= 3 ? dw3 : 0;
+
+    const off = b0 * tr.O1 * m1 + b1 * tr.O2 * m2 + b2 * tr.O3 * m3;
+    const doffDfrac = b0 * tr.O1 * dm1 + b1 * tr.O2 * dm2 + b2 * tr.O3 * dm3;
 
     // Identify active split/merge sibling pair (at most one level is ever transitioning at any frac)
     let jKind = null, jLevel = 0, jBit = 0, jSide = 0, jSep = Infinity, jParentOff = 0;
@@ -2113,11 +2122,11 @@ class VascularTrack {
   }
 
   // Sample centerline position, branch-tilted tangent, trunk cross-section axes, radius, and junction metadata
-  sampleBranchAt(s, pathId = 0) {
+  sampleBranchAt(s, pathId = 0, maxLevel = 3) {
     const ws = this.wrapS(s);
     const frac = ws / this.totalLength;
     const sp = this.sampleAt(ws);
-    const bp = this.branchParamsFrac(frac, pathId);
+    const bp = this.branchParamsFrac(frac, pathId, maxLevel);
     const radius = this.branchRadius(sp.radius, bp);
     const pos = bp.off !== 0 ? v3Add(sp.pos, v3Scale(sp.R, bp.off)) : sp.pos;
     const doffDs = bp.doffDfrac / this.totalLength;
@@ -2139,11 +2148,9 @@ class VascularTrack {
     };
   }
 
-  // Convert (s, lat in [-1, 1], h >= 0, pathId in 0..7) to world point + right-handed basis
-  // Floor placement uses trunk cross-section (trunkR, trunkU) to match tunnel mesh exactly;
-  // forward orientation follows the true ~30° branch tangent T!
-  surfaceFrame(s, lat, h = 0, pathId = 0) {
-    const sp = this.sampleBranchAt(s, pathId);
+  // Convert (s, lat in [-1, 1], h >= 0, pathId in 0..7, maxLevel in 0..3) to world point + right-handed basis
+  surfaceFrame(s, lat, h = 0, pathId = 0, maxLevel = 3) {
+    const sp = this.sampleBranchAt(s, pathId, maxLevel);
     const phi = -Math.PI * 0.5 + lat * 0.88;
     const cp = Math.cos(phi), sphi = Math.sin(phi);
     const rad = v3Add(v3Scale(sp.trunkR, cp), v3Scale(sp.trunkU, sphi));
@@ -2154,6 +2161,47 @@ class VascularTrack {
     const back = v3Scale(forward, -1);
     const pos = v3Add(sp.pos, v3Scale(rad, sp.radius - h));
     return { pos, right, up, back, forward, radius: sp.radius, curv: sp.curv, zoneMix: sp.zoneMix, bp: sp.bp };
+  }
+
+  // Precompute exact carina crossing fractions & 3D beacon placements for all 7 Y-splits (1 + 2 + 4)
+  buildForkBeacons() {
+    const tr = this.tree;
+    const L = this.totalLength;
+    const bisect = (fA, fB, level) => {
+      let lo = fA, hi = fB;
+      for (let k = 0; k < 14; k++) {
+        const mid = 0.5 * (lo + hi);
+        const sp = this.sampleBranchAt(mid * L, 0);
+        const d = (sp.bp.jLevel === level) ? sp.bp.jSep : Infinity;
+        if (d < sp.radius) lo = mid; else hi = mid;
+      }
+      return 0.5 * (lo + hi);
+    };
+    const c1 = bisect(tr.S1_S, tr.S1_E, 1);
+    const c2 = bisect(tr.S2_S, tr.S2_E, 2);
+    const c3 = bisect(tr.S3_S, tr.S3_E, 3);
+    this.carinas = { s1: c1, s2: c2, s3: c3 };
+
+    this.forkBeacons = [];
+    const addLevel = (frac, level, parentPaths) => {
+      for (const pid of parentPaths) {
+        const sp = this.sampleBranchAt(frac * L, pid, level - 1);
+        const spTrue = this.sampleBranchAt(frac * L, pid);
+        // Place the bioluminescent Y-splitter beacon right on the carina nose
+        this.forkBeacons.push({
+          level,
+          frac,
+          pos: sp.pos,
+          right: sp.trunkR,
+          up: sp.trunkU,
+          back: v3Scale(sp.trunkT, -1),
+          radius: spTrue.radius
+        });
+      }
+    };
+    addLevel(c1, 1, [0]);
+    addLevel(c2, 2, [0, 4]);
+    addLevel(c3, 3, [0, 2, 4, 6]);
   }
 
   zoneInfo(s) {
@@ -2178,35 +2226,35 @@ class VascularTrack {
     // Glowing plasma boost pads (trunk + strategic alternative branch paths!)
     const boostSpecs = [
       [0.06,  0.00, 0],
-      [0.16,  0.32, 0],
-      [0.258, 0.00, 0], // Level-1 Left arteriole
-      [0.258, 0.00, 4], // Level-1 Right arteriole
-      [0.376, 0.00, 0], // Alternate 8-capillary boost lanes
-      [0.376, 0.00, 2],
-      [0.376, 0.00, 5],
-      [0.376, 0.00, 7],
-      [0.466, 0.00, 0], // Level-2 merge venule boosts
-      [0.466, 0.00, 6],
-      [0.62,  0.00, 0],
-      [0.73,  0.30, 0],
+      [0.15,  0.32, 0],
+      [0.250, 0.00, 0], // Level-1 Left arteriole (straight neck before Split 2)
+      [0.250, 0.00, 4], // Level-1 Right arteriole (straight neck before Split 2)
+      [0.382, 0.00, 0], // Alternate 8-capillary boost lanes
+      [0.382, 0.00, 2],
+      [0.382, 0.00, 5],
+      [0.382, 0.00, 7],
+      [0.486, 0.00, 0], // Level-2 merge venule boosts
+      [0.486, 0.00, 6],
+      [0.63,  0.00, 0],
+      [0.74,  0.30, 0],
       [0.85, -0.25, 0],
       [0.94,  0.00, 0]
     ];
     this.boostPads = boostSpecs.map(([f, lat, branchPath]) => ({ s: f * L, lat, branchPath }));
 
     // Venous Valve Jump Ramps (on wide single-trunk sections)
-    const rampFracs = [[0.145, 0.0, 0], [0.66, 0.0, 0]];
+    const rampFracs = [[0.135, 0.0, 0], [0.67, 0.0, 0]];
     this.ramps = rampFracs.map(([f, lat, branchPath]) => ({ s: f * L, lat, branchPath, len: 14 }));
 
     // Floating glowing Cytokine Item Orbs: rows of 4 on trunk + 1 centered in each of the 8 capillaries!
     this.itemBoxes = [];
-    for (const f of [0.115, 0.585, 0.80]) {
+    for (const f of [0.105, 0.60, 0.81]) {
       for (const lat of [-0.54, -0.18, 0.18, 0.54]) {
         this.itemBoxes.push({ s: f * L, lat, branchPath: 0, respawn: 0 });
       }
     }
     for (let bp = 0; bp < 8; bp++) {
-      this.itemBoxes.push({ s: 0.356 * L, lat: 0.0, branchPath: bp, respawn: 0 });
+      this.itemBoxes.push({ s: 0.368 * L, lat: 0.0, branchPath: bp, respawn: 0 });
     }
   }
 }
@@ -3249,6 +3297,24 @@ function buildSharedMeshes(gl) {
   const ringB = new MeshBuilder();
   ringB.addTorusRing(1.0, 0.065, 24, 8, [1, 1, 1]);
 
+  // Bioluminescent Y-Fork Carina Divider Beacon (normalized to vessel radius = 1)
+  // Vertical glowing crest + Left/Right directional flow chevrons visible from afar at all 7 splits!
+  const forkB = new MeshBuilder();
+  const ridgeCol = [1.0, 0.88, 0.42];
+  const arrowCol = [0.36, 0.98, 1.0];
+  forkB.addCylinderAB([0, -0.78, 0.10], [0, 0.62, 0.10], 0.055, 0.055, 8, ridgeCol);
+  forkB.addSphere(0, -0.32, 0.16, 0.11, 0.11, 0.11, 8, 6, [1.0, 0.96, 0.72]);
+  // Left (◄) and Right (►) double chevrons angling into both daughter tunnels at ~30°
+  for (const sgn of [-1, 1]) {
+    for (const rowY of [-0.42, -0.18]) {
+      const tip = [sgn * 0.54, rowY, -0.14];
+      const topA = [sgn * 0.20, rowY + 0.11, 0.18];
+      const botA = [sgn * 0.20, rowY - 0.11, 0.18];
+      forkB.addCylinderAB(topA, tip, 0.042, 0.032, 6, arrowCol);
+      forkB.addCylinderAB(botA, tip, 0.042, 0.032, 6, arrowCol);
+    }
+  }
+
   return {
     rbc: rbcB.upload(gl),
     itemBox: itemB.upload(gl),
@@ -3259,7 +3325,8 @@ function buildSharedMeshes(gl) {
     net: netB.upload(gl),
     sphere: sphB.upload(gl),
     slipstream: slipB.upload(gl),
-    ring: ringB.upload(gl)
+    ring: ringB.upload(gl),
+    forkBeacon: forkB.upload(gl)
   };
 }
 
@@ -3935,10 +4002,18 @@ function updateRacer(r, dt, leaderProg) {
     keys.driftQueued = false;
     prevDriftKey = wantDrift;
 
-    // Brief Lap-1 cue when approaching the first Y-bifurcation
-    if (r.lap <= 1 && r.lastForkAlert === 0 && fracNow >= tr.S1_S - 0.018 && fracNow < tr.S1_S) {
-      r.lastForkAlert = 1;
-      showAlert("CAPILLARY FORKS • STEER ◄ OR ►", 1.7);
+    // Brief Lap-1 cues for all 3 consecutive capillary bifurcations
+    if (r.lap <= 1) {
+      if (r.lastForkAlert < 1 && fracNow >= tr.S1_S - 0.016 && fracNow < tr.S1_S) {
+        r.lastForkAlert = 1;
+        showAlert("FORK 1/3 • STEER ◄ OR ►", 1.15);
+      } else if (r.lastForkAlert < 2 && fracNow >= tr.S2_S - 0.014 && fracNow < tr.S2_S) {
+        r.lastForkAlert = 2;
+        showAlert("FORK 2/3 • STEER ◄ OR ►", 1.15);
+      } else if (r.lastForkAlert < 3 && fracNow >= tr.S3_S - 0.014 && fracNow < tr.S3_S) {
+        r.lastForkAlert = 3;
+        showAlert("FORK 3/3 • STEER ◄ OR ►", 1.15);
+      }
     }
   } else {
     // Smart AI controller: chooses branching capillary routes, avoids RBCs, grabs boosts, drifts turns!
@@ -3952,16 +4027,16 @@ function updateRacer(r, dt, leaderProg) {
     // Steer into chosen Left/Right daughter vessel ahead of each of the 3 Y-splits
     let forkLatBias = null;
     const splits = [
-      [tr.S1_S, tr.S1_E, 4, 0.024],
-      [tr.S2_S, tr.S2_E, 2, 0.016],
-      [tr.S3_S, tr.S3_E, 1, 0.012]
+      [tr.S1_S, tr.S1_E, 4, 0.022],
+      [tr.S2_S, tr.S2_E, 2, 0.018],
+      [tr.S3_S, tr.S3_E, 1, 0.016]
     ];
     for (const [fS, fE, bit, lead] of splits) {
       if (fracNow >= fS - lead && fracNow <= fE) {
-        const inOpenThroat = (spNow.bp.jKind !== "split") || (spNow.bp.jSep < spNow.radius * 0.72);
+        const inOpenThroat = (spNow.bp.jKind !== "split") || (spNow.bp.jSep < spNow.radius * 0.74);
         if (inOpenThroat) {
           const wantSide = (r.aiTargetBranch & bit) ? 1 : -1;
-          forkLatBias = wantSide * 0.56;
+          forkLatBias = wantSide * 0.58;
         }
         break;
       }
@@ -3993,9 +4068,13 @@ function updateRacer(r, dt, leaderProg) {
     if (r.lat > 0.65 && dodgeForce > 0) dodgeForce = -1.2;
     if (r.lat < -0.65 && dodgeForce < 0) dodgeForce = 1.2;
 
+    const inOpenSplitAI = (spNow.bp.jKind === "split" && spNow.bp.jSep < spNow.radius * 0.74);
+    const aiCurrLat = inOpenSplitAI
+      ? clamp((spNow.bp.jSide * spNow.bp.jSep + spNow.radius * Math.sin(r.lat * 0.88)) / (0.88 * spNow.radius), -1.0, 1.0)
+      : r.lat;
     const baseTarget = forkLatBias !== null ? forkLatBias : r.aiTargetLat;
-    const desiredLat = clamp(baseTarget + dodgeForce * (forkLatBias !== null ? 0.25 : 0.45), -0.78, 0.78);
-    steer = clamp((desiredLat - r.lat) * 3.4, -1, 1);
+    const desiredLat = clamp(baseTarget + dodgeForce * (forkLatBias !== null ? 0.22 : 0.45), -0.80, 0.80);
+    steer = clamp((desiredLat - aiCurrLat) * 3.6, -1, 1);
 
     // AI drifts in sharp turns (skip drifting inside tight Y-splits so fork entry stays crisp)
     const aheadCurv = track.sampleAt(r.s + 16).curv;
@@ -4091,36 +4170,21 @@ function updateRacer(r, dt, leaderProg) {
   }
   r.speed = clamp(r.speed, 0, topSpeed + 5);
 
-  // Lateral steering + centrifugal curve pull (feels authentically like Mario Kart!)
+  // Lateral steering velocity (full responsive authority inside all 3 open Y-split chambers!)
+  const prevBp = spNow.bp;
+  const prevLat = r.lat;
+  const inOpenSplitPrev = (prevBp.jKind === "split" && prevBp.jSep < spNow.radius * 0.74);
   let effectiveSteer = steer;
   if (r.drifting) {
     effectiveSteer = r.driftDir * 0.68 + steer * 0.58;
   }
   const speedSteerScale = clamp(r.speed / 21, 0.25, 1.0);
-  const radSteerScale = clamp(spNow.radius / 12.0, 0.55, 1.12);
-  const targetLatVel = effectiveSteer * phys.turnRate * 0.58 * speedSteerScale * radSteerScale - spNow.curv * (r.speed * 0.011);
+  const radSteerScale = inOpenSplitPrev
+    ? Math.max(clamp(spNow.radius / 11.0, 0.65, 1.12), 0.98)
+    : clamp(spNow.radius / 12.0, 0.58, 1.12);
+  const targetLatVel = effectiveSteer * phys.turnRate * 0.60 * speedSteerScale * radSteerScale - spNow.curv * (r.speed * 0.011);
   const steerLerp = r.drifting ? 7.5 : ((!useAI && (keys.touchSteerActive || tilt.enabled)) ? 13.5 : 9.5);
   r.latVel = lerp(r.latVel, targetLatVel, Math.min(1, dt * steerLerp));
-  r.lat += r.latVel * dt;
-
-  // Continuous zero-jump sibling switching inside any open Y-split or Y-merge chamber!
-  const bpNow = spNow.bp;
-  if (bpNow.jKind && bpNow.jSep < spNow.radius * 0.71) {
-    const xFromParent = bpNow.jSide * bpNow.jSep + spNow.radius * Math.sin(r.lat * 0.88);
-    if (bpNow.jSide * xFromParent < 0) {
-      r.branchPath ^= bpNow.jBit;
-      const newSide = -bpNow.jSide;
-      const sinArg = clamp((xFromParent - newSide * bpNow.jSep) / spNow.radius, -0.92, 0.92);
-      r.lat = Math.asin(sinArg) / 0.88;
-    } else if (bpNow.jKind === "split" && bpNow.jSep > spNow.radius * 0.40 && Math.abs(xFromParent) < spNow.radius * 0.16) {
-      // Gentle hydrodynamic deflection off the carina divider nose
-      r.lat += bpNow.jSide * dt * 0.95;
-    }
-  }
-
-  // Wall cushion bounce at edges of vessel floor arc
-  if (r.lat > 0.94) { r.lat = 0.94; r.latVel = Math.min(0, r.latVel * -0.35); }
-  if (r.lat < -0.94) { r.lat = -0.94; r.latVel = Math.max(0, r.latVel * -0.35); }
 
   // Visual steering/drift yaw
   const targetSteerVis = r.drifting ? (r.driftDir * 0.38 + steer * 0.14) : (steer * 0.22);
@@ -4149,11 +4213,47 @@ function updateRacer(r, dt, leaderProg) {
     r.vh = 0;
   }
 
-  // Advance s & check lap crossings!
+  // Advance s & update lateral position (unbiased parent-centered steering inside all 3 open Y-splits!)
   const prevS = r.s;
   const dsStep = r.speed * dt;
   r.s = track.wrapS(r.s + dsStep);
   r.totalProgress += dsStep;
+
+  const spNext = track.sampleBranchAt(r.s, r.branchPath);
+  const bpNext = spNext.bp;
+  if (bpNext.jKind === "split" && bpNext.jSep < spNext.radius * 0.74) {
+    // Conserve true parent-chamber lateral position so NO split ever pulls you into a pre-selected branch!
+    const xParentPrev = (prevBp.jKind === "split" && prevBp.jLevel === bpNext.jLevel)
+      ? (prevBp.jSide * prevBp.jSep + spNow.radius * Math.sin(prevLat * 0.88))
+      : (spNow.radius * Math.sin(prevLat * 0.88));
+    let xParent = xParentPrev + r.latVel * dt * 0.88 * spNext.radius;
+    const wantSide = xParent > 1e-4 ? 1 : (xParent < -1e-4 ? -1 : bpNext.jSide);
+    // Gentle hydrodynamic deflection off the carina nose if coasting dead-center
+    if (bpNext.jSep > spNext.radius * 0.44 && Math.abs(xParent) < spNext.radius * 0.16) {
+      xParent += wantSide * spNext.radius * 0.95 * dt;
+    }
+    const maxOuter = bpNext.jSep + spNext.radius * Math.sin(0.94 * 0.88);
+    if (xParent > maxOuter) { xParent = maxOuter; r.latVel = Math.min(0, r.latVel * -0.35); }
+    if (xParent < -maxOuter) { xParent = -maxOuter; r.latVel = Math.max(0, r.latVel * -0.35); }
+
+    if (wantSide > 0) r.branchPath |= bpNext.jBit;
+    else r.branchPath &= ~bpNext.jBit;
+    const sinArg = clamp((xParent - wantSide * bpNext.jSep) / spNext.radius, -0.94, 0.94);
+    r.lat = Math.asin(sinArg) / 0.88;
+  } else {
+    r.lat += r.latVel * dt;
+    if (bpNext.jKind === "merge" && bpNext.jSep < spNext.radius * 0.71) {
+      const xFromParent = bpNext.jSide * bpNext.jSep + spNext.radius * Math.sin(r.lat * 0.88);
+      if (bpNext.jSide * xFromParent < 0) {
+        r.branchPath ^= bpNext.jBit;
+        const newSide = -bpNext.jSide;
+        const sinArg = clamp((xFromParent - newSide * bpNext.jSep) / spNext.radius, -0.92, 0.92);
+        r.lat = Math.asin(sinArg) / 0.88;
+      }
+    }
+    if (r.lat > 0.94) { r.lat = 0.94; r.latVel = Math.min(0, r.latVel * -0.35); }
+    if (r.lat < -0.94) { r.lat = -0.94; r.latVel = Math.max(0, r.latVel * -0.35); }
+  }
 
   // Lap crossing detection (wrapped past s = 0)
   if (prevS > L * 0.75 && r.s < L * 0.25) {
@@ -4351,22 +4451,51 @@ function updateCamera(dt) {
   const player = game.racers.find(r => r.isPlayer);
   if (!player) return;
   const track = game.track;
+  const tr = track.tree;
+  const c = track.carinas;
   const bp = player.branchPath;
   const f = track.surfaceFrame(player.s, player.lat, player.h, bp);
-  const fAhead = track.surfaceFrame(player.s + 17, player.lat * 0.55, 1.4, bp);
-
   const spNowCam = track.sampleBranchAt(player.s, bp);
+  const fracNow = spNowCam.frac;
+
+  // Before passing each Y-split carina, keep camera aimed straight down the parent vessel
+  // so BOTH Left and Right diverging branches are symmetrically framed in full view!
+  let lookMaxLevel = 3;
+  let lookBlend = 1.0;
+  if (fracNow >= tr.S1_S - 0.045 && fracNow < c.s1 + 0.008) {
+    lookMaxLevel = 0;
+    lookBlend = track._sstep(c.s1 - 0.008, c.s1 + 0.008, fracNow);
+  } else if (fracNow >= tr.S1_E && fracNow < c.s2 + 0.008) {
+    lookMaxLevel = 1;
+    lookBlend = track._sstep(c.s2 - 0.008, c.s2 + 0.008, fracNow);
+  } else if (fracNow >= tr.S2_E && fracNow < c.s3 + 0.008) {
+    lookMaxLevel = 2;
+    lookBlend = track._sstep(c.s3 - 0.008, c.s3 + 0.008, fracNow);
+  }
+
+  const aheadDist = clamp(spNowCam.radius * 1.48, 12.0, 18.0);
+  const fAheadBranch = track.surfaceFrame(player.s + aheadDist, player.lat * 0.55, 1.4, bp, 3);
+  const fAheadPos = lookMaxLevel < 3
+    ? v3Lerp(track.surfaceFrame(player.s + aheadDist, 0, 1.4, bp, lookMaxLevel).pos, fAheadBranch.pos, lookBlend)
+    : fAheadBranch.pos;
+
   const radScale = clamp(spNowCam.radius / 14.0, 0.72, 1.04);
   const boostPull = player.boostTimer > 0 ? 1.6 : 0;
   const backDist = ((game.closeCam ? 7.2 : 10.2) * radScale) + boostPull;
-  const spBack = track.sampleBranchAt(player.s - backDist, bp);
+  const spBack = track.sampleBranchAt(player.s - backDist, bp, lookMaxLevel < 3 && lookBlend < 0.5 ? lookMaxLevel : 3);
   const rawUp = ((game.closeCam ? 3.2 : 4.3) * clamp(spBack.radius / 13.8, 0.68, 1.04)) + player.h * 0.15;
   const upHeight = Math.min(rawUp, spBack.radius * 0.56);
 
-  // Keep camera comfortably inside the curved blood vessel (even in the ultra-tight capillary core)
+  // Keep camera comfortably inside the curved blood vessel (and centered in open fork chambers)
   const latLimit = clamp(spBack.radius / 9.2, 0.36, 0.70);
-  const camLat = clamp(player.lat * 0.62, -latLimit, latLimit);
-  const fBack = track.surfaceFrame(player.s - backDist, camLat, upHeight, bp);
+  let camLat;
+  if (spNowCam.bp.jKind === "split" && spNowCam.bp.jSep < spNowCam.radius * 0.74) {
+    const xParent = spNowCam.bp.jSide * spNowCam.bp.jSep + spNowCam.radius * Math.sin(player.lat * 0.88);
+    camLat = clamp((xParent / spNowCam.radius) * 0.45, -latLimit, latLimit);
+  } else {
+    camLat = clamp(player.lat * 0.62, -latLimit, latLimit);
+  }
+  const fBack = track.surfaceFrame(player.s - backDist, camLat, upHeight, bp, lookMaxLevel < 3 && lookBlend < 0.5 ? lookMaxLevel : 3);
   let desiredPos = fBack.pos;
 
   if (game.camShake > 0) {
@@ -4376,7 +4505,7 @@ function updateCamera(dt) {
       (Math.random() - 0.5) * game.camShake * 1.1
     ]);
   }
-  const desiredTarget = v3Lerp(v3Add(f.pos, v3Scale(f.up, 1.6)), fAhead.pos, 0.45);
+  const desiredTarget = v3Lerp(v3Add(f.pos, v3Scale(f.up, 1.6)), fAheadPos, lookMaxLevel < 3 ? 0.55 : 0.45);
   const desiredUp = v3Norm(v3Lerp(spBack.U, f.up, 0.18));
 
   const smooth = Math.min(1, dt * 11.0);
@@ -4677,7 +4806,7 @@ function renderScene() {
   };
 
   // Start/Finish Endothelial Valve Arch + Milestone Rings (placed cleanly on single-trunk vessels)
-  const archPositions = [0, L*0.202, L*0.562, L*0.785];
+  const archPositions = [0, L*0.176, L*0.592, L*0.790];
   archPositions.forEach((as, idx) => {
     const sp = track.sampleAt(as);
     if (!isNear(sp.pos, 230)) return;
@@ -4791,6 +4920,15 @@ function renderScene() {
     const sc = clamp(1.0 - (rbc.h + rbc.knockH) * 0.07, 0.35, 1.0) * visScale;
     const sm = mat4FromBasis(sf.pos, sf.right, sf.up, sf.back, 1.70 * sc, 0.04, 1.70 * sc);
     drawMesh(sharedMeshes.sphere, sm, [0.10, 0.01, 0.02], [0, 0, 0], 0.32 * sc, 8, 0.0);
+  }
+
+  // Glowing Bioluminescent Y-Fork Carina Divider Beacons at all 7 split junctions (1 + 2 + 4)
+  const forkPulse = 0.52 + 0.32 * Math.sin(game.time * 6.0);
+  for (const fb of track.forkBeacons) {
+    if (!isNear(fb.pos, 190)) continue;
+    const sc = fb.radius;
+    const m = mat4FromBasis(fb.pos, fb.right, fb.up, fb.back, sc, sc, sc);
+    drawMesh(sharedMeshes.forkBeacon, m, [1.0, 0.98, 0.90], [forkPulse * 0.62, forkPulse * 0.85, forkPulse * 0.72], 0.88, 56, 0.9);
   }
 
   // Glowing Bioluminescent Boost Flow Chevrons on Vessel Floor
