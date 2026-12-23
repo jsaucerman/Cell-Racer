@@ -8,6 +8,7 @@ const { WebSocketServer } = require("ws");
 const PORT = Number(process.env.PORT) || 8080;
 const HOST = process.env.K_SERVICE ? "0.0.0.0" : "127.0.0.1";
 const INDEX_PATH = path.join(__dirname, "index.html");
+const ABOUT_PATH = path.join(__dirname, "about.html");
 
 let cachedIndexHtml = null;
 function getIndexHtml() {
@@ -15,6 +16,14 @@ function getIndexHtml() {
     cachedIndexHtml = fs.readFileSync(INDEX_PATH, "utf8");
   }
   return cachedIndexHtml;
+}
+
+let cachedAboutHtml = null;
+function getAboutHtml() {
+  if (!cachedAboutHtml || !process.env.K_SERVICE) {
+    cachedAboutHtml = fs.readFileSync(ABOUT_PATH, "utf8");
+  }
+  return cachedAboutHtml;
 }
 
 const server = http.createServer((req, res) => {
@@ -35,6 +44,20 @@ const server = http.createServer((req, res) => {
     } catch (err) {
       res.writeHead(500, { "Content-Type": "text/plain" });
       res.end("Failed to load game");
+    }
+    return;
+  }
+  if (urlPath === "/about" || urlPath === "/about/" || urlPath === "/about.html") {
+    try {
+      const html = getAboutHtml();
+      res.writeHead(200, {
+        "Content-Type": "text/html; charset=utf-8",
+        "Cache-Control": "no-cache"
+      });
+      res.end(html);
+    } catch (err) {
+      res.writeHead(500, { "Content-Type": "text/plain" });
+      res.end("Failed to load About page");
     }
     return;
   }

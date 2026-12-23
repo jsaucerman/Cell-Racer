@@ -1,0 +1,304 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'><circle cx='32' cy='32' r='28' fill='%23d92638'/><circle cx='32' cy='32' r='13' fill='%237a0c18'/></svg>" />
+<title>About — Cell Racer</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    min-height: 100%; min-height: 100dvh;
+    background: radial-gradient(circle at 50% 18%, #52101f 0%, #24060d 55%, #120307 100%);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    color: #fff6f2;
+    line-height: 1.55;
+    -webkit-font-smoothing: antialiased;
+  }
+  .page {
+    max-width: 780px;
+    margin: 0 auto;
+    padding:
+      max(28px, calc(16px + env(safe-area-inset-top)))
+      max(20px, calc(14px + env(safe-area-inset-right)))
+      max(40px, calc(24px + env(safe-area-inset-bottom)))
+      max(20px, calc(14px + env(safe-area-inset-left)));
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+  }
+  .top-nav {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+  .back-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 10px 18px;
+    border-radius: 999px;
+    background: linear-gradient(180deg, #ffdd55, #ff9914);
+    color: #361000;
+    font-size: 14px;
+    font-weight: 900;
+    letter-spacing: 0.03em;
+    text-decoration: none;
+    box-shadow: 0 4px 0 #a34c00, 0 10px 24px rgba(0, 0, 0, 0.4);
+    transition: transform 0.14s ease, filter 0.14s ease;
+  }
+  .back-btn:hover { transform: translateY(-2px); filter: brightness(1.06); }
+  .back-btn:active { transform: translateY(1px); }
+
+  .hero {
+    text-align: center;
+    padding: 28px 22px;
+    border-radius: 22px;
+    background: rgba(30, 9, 15, 0.82);
+    border: 2px solid rgba(255, 218, 128, 0.42);
+    box-shadow: 0 18px 44px rgba(0, 0, 0, 0.48), inset 0 1px 0 rgba(255, 255, 255, 0.14);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+  }
+  .kicker {
+    display: inline-block;
+    font-size: 11px;
+    font-weight: 800;
+    letter-spacing: 0.18em;
+    text-transform: uppercase;
+    color: #ffd37a;
+    margin-bottom: 6px;
+  }
+  h1 {
+    font-size: clamp(32px, 6vw, 48px);
+    font-weight: 900;
+    font-style: italic;
+    line-height: 1.04;
+    color: #fff8f2;
+    text-shadow: 0 4px 0 #a31b2c, 0 10px 26px rgba(0, 0, 0, 0.55);
+  }
+  .credit {
+    margin-top: 14px;
+    font-size: clamp(16px, 2.8vw, 20px);
+    font-weight: 700;
+    color: #ffe8c2;
+  }
+  .credit strong {
+    color: #ffd65c;
+    font-weight: 900;
+  }
+  .hero-desc {
+    margin: 12px auto 0;
+    max-width: 580px;
+    font-size: 14px;
+    color: rgba(255, 236, 228, 0.85);
+  }
+  .hero-links {
+    margin-top: 20px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+  }
+  .gh-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 9px;
+    padding: 11px 20px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.12);
+    border: 1.5px solid rgba(255, 232, 224, 0.38);
+    color: #fff8f2;
+    font-size: 14px;
+    font-weight: 800;
+    text-decoration: none;
+    transition: transform 0.14s ease, background 0.14s ease, border-color 0.14s ease;
+  }
+  .gh-btn:hover {
+    transform: translateY(-2px);
+    background: rgba(255, 218, 128, 0.22);
+    border-color: #ffd65c;
+  }
+  .gh-btn svg {
+    width: 18px;
+    height: 18px;
+    fill: currentColor;
+    flex-shrink: 0;
+  }
+
+  .card {
+    padding: 20px 22px;
+    border-radius: 20px;
+    background: rgba(28, 9, 15, 0.78);
+    border: 1.5px solid rgba(255, 232, 224, 0.22);
+    box-shadow: 0 12px 30px rgba(0, 0, 0, 0.38);
+  }
+  h2 {
+    font-size: 15px;
+    font-weight: 900;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: #ffd37a;
+    margin-bottom: 12px;
+  }
+  .grid-2 {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+  @media (max-width: 600px) {
+    .grid-2 { grid-template-columns: 1fr; }
+  }
+  .item {
+    padding: 12px 14px;
+    border-radius: 14px;
+    background: rgba(255, 255, 255, 0.05);
+    border: 1px solid rgba(255, 232, 224, 0.12);
+  }
+  .item-title {
+    font-size: 14px;
+    font-weight: 800;
+    color: #fff8f2;
+    margin-bottom: 3px;
+  }
+  .item-desc {
+    font-size: 13px;
+    color: rgba(255, 234, 226, 0.78);
+  }
+  .stages {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .stage-pill {
+    padding: 6px 12px;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 800;
+    letter-spacing: 0.04em;
+    border: 1.5px solid rgba(255, 255, 255, 0.22);
+  }
+  .s1 { background: rgba(74, 12, 18, 0.78); border-color: rgba(255, 130, 120, 0.55); color: #ffd8cf; }
+  .s2 { background: rgba(86, 48, 8, 0.82); border-color: rgba(255, 212, 82, 0.65); color: #ffebb0; }
+  .s3 { background: rgba(10, 54, 68, 0.82); border-color: rgba(92, 235, 255, 0.60); color: #c2f7ff; }
+  .s4 { background: rgba(78, 12, 46, 0.82); border-color: rgba(255, 124, 194, 0.62); color: #ffd2eb; }
+
+  .controls-list {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+    font-size: 13px;
+    color: rgba(255, 236, 228, 0.85);
+  }
+  @media (max-width: 600px) {
+    .controls-list { grid-template-columns: 1fr; }
+  }
+  .kbd {
+    display: inline-block;
+    padding: 1px 6px;
+    border-radius: 5px;
+    background: rgba(255, 255, 255, 0.14);
+    border: 1px solid rgba(255, 255, 255, 0.25);
+    font-weight: 800;
+    font-size: 11px;
+    color: #fff;
+  }
+  footer {
+    text-align: center;
+    font-size: 12px;
+    color: rgba(255, 232, 224, 0.62);
+    padding-top: 4px;
+  }
+  footer a {
+    color: #ffd37a;
+    text-decoration: none;
+    font-weight: 700;
+  }
+  footer a:hover { text-decoration: underline; }
+</style>
+</head>
+<body>
+  <main class="page">
+    <nav class="top-nav">
+      <a class="back-btn" href="./">← Back to Cell Racer</a>
+    </nav>
+
+    <section class="hero">
+      <div class="kicker">3D Vascular Racing Game</div>
+      <h1>CELL RACER</h1>
+      <p class="credit">Created by <strong>Jeff Saucerman</strong> with <strong>Google Antigravity</strong></p>
+      <p class="hero-desc">
+        Race realistic 3D immune cells through the pulsing human vasculature—carving wide arteries, squeezing through narrow capillary canyons, and dodging streaming red blood cells in solo or 2–4 player online multiplayer.
+      </p>
+      <div class="hero-links">
+        <a class="gh-btn" href="https://github.com/jsaucerman/Cell-Racer" target="_blank" rel="noopener noreferrer">
+          <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>
+          View Source on GitHub
+        </a>
+        <a class="back-btn" href="./">Play Now →</a>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>Immune Cell Roster</h2>
+      <div class="grid-2">
+        <div class="item">
+          <div class="item-title">🧬 Neutrophil</div>
+          <div class="item-desc">First responder with ruffled microvilli, a 3-lobed nucleus, and balanced arterial handling.</div>
+        </div>
+        <div class="item">
+          <div class="item-title">⚡ T Cell</div>
+          <div class="item-desc">Cytotoxic drift ace studded with forked TCR receptors for sharp banking and high top speed.</div>
+        </div>
+        <div class="item">
+          <div class="item-title">🛡️ Macrophage</div>
+          <div class="item-desc">Heavy phagocyte with undulating golden pseudopods that shrugs off red blood cell bumps.</div>
+        </div>
+        <div class="item">
+          <div class="item-title">🎯 B Cell</div>
+          <div class="item-desc">Antibody ace crowned with Y-shaped surface antibodies, explosive acceleration, and quick turbos.</div>
+        </div>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>4 Vascular Stages</h2>
+      <div class="stages">
+        <span class="stage-pill s1">Stage 1 • Aortic Archway</span>
+        <span class="stage-pill s2">Stage 2 • Capillary Canyon</span>
+        <span class="stage-pill s3">Stage 3 • Venous Return Tunnel</span>
+        <span class="stage-pill s4">Stage 4 • Coronary Bend</span>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>Controls</h2>
+      <div class="controls-list">
+        <div class="item">
+          <div class="item-title">Desktop</div>
+          <div class="item-desc">
+            <span class="kbd">W</span>/<span class="kbd">↑</span> Gas ·
+            <span class="kbd">A</span><span class="kbd">D</span>/<span class="kbd">←</span><span class="kbd">→</span> Steer ·
+            <span class="kbd">Space</span> Drift ·
+            <span class="kbd">E</span> Item ·
+            <span class="kbd">Esc</span> Pause
+          </div>
+        </div>
+        <div class="item">
+          <div class="item-title">Mobile &amp; Tablet</div>
+          <div class="item-desc">
+            Automatic gas, slide-to-steer thumb pad or <strong>Tilt Steer</strong>, plus multi-touch <strong>DRIFT</strong> &amp; <strong>ITEM</strong> buttons.
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <footer>
+      Created by Jeff Saucerman with Google Antigravity ·
+      <a href="https://github.com/jsaucerman/Cell-Racer" target="_blank" rel="noopener noreferrer">github.com/jsaucerman/Cell-Racer</a>
+    </footer>
+  </main>
+</body>
+</html>
