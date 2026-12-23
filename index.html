@@ -1058,7 +1058,7 @@ const RACER_DEFS = [
     wakeColor: [0.45, 0.92, 1.0],
     mapColor: "#94d4ff",
     stats: { speed: 4, accel: 4, handling: 4, weight: 3 },
-    phys: { maxSpeed: 74, accel: 48, turnRate: 2.35, driftCharge: 1.05, stunScale: 1.0, mass: 1.0 }
+    phys: { maxSpeed: 55.5, accel: 36, turnRate: 2.35, driftCharge: 1.05, stunScale: 1.0, mass: 1.0 }
   },
   {
     id: "tcell",
@@ -1072,7 +1072,7 @@ const RACER_DEFS = [
     wakeColor: [0.28, 0.98, 0.96],
     mapColor: "#2bffd8",
     stats: { speed: 5, accel: 3, handling: 5, weight: 2 },
-    phys: { maxSpeed: 77, accel: 43, turnRate: 2.65, driftCharge: 1.15, stunScale: 1.12, mass: 0.85 }
+    phys: { maxSpeed: 57.8, accel: 32, turnRate: 2.65, driftCharge: 1.15, stunScale: 1.12, mass: 0.85 }
   },
   {
     id: "macrophage",
@@ -1086,7 +1086,7 @@ const RACER_DEFS = [
     wakeColor: [1.0, 0.80, 0.28],
     mapColor: "#ffb833",
     stats: { speed: 5, accel: 2, handling: 3, weight: 5 },
-    phys: { maxSpeed: 78, accel: 39, turnRate: 2.08, driftCharge: 0.95, stunScale: 0.52, mass: 1.55 }
+    phys: { maxSpeed: 58.5, accel: 29, turnRate: 2.08, driftCharge: 0.95, stunScale: 0.52, mass: 1.55 }
   },
   {
     id: "bcell",
@@ -1100,7 +1100,7 @@ const RACER_DEFS = [
     wakeColor: [1.0, 0.56, 0.84],
     mapColor: "#ff66a8",
     stats: { speed: 3, accel: 5, handling: 5, weight: 3 },
-    phys: { maxSpeed: 72, accel: 55, turnRate: 2.55, driftCharge: 1.28, stunScale: 0.95, mass: 0.95 }
+    phys: { maxSpeed: 54.0, accel: 41, turnRate: 2.55, driftCharge: 1.28, stunScale: 0.95, mass: 0.95 }
   }
 ];
 
@@ -1831,12 +1831,12 @@ class VascularTrack {
       [   0,   0,    0,  0.00, 14.0, 0], // Stage 1: Aortic Archway (Start/Finish — original 14.0 radius)
       [   0,   4,  -88,  0.04, 14.0, 0], // Aortic Climb
       [  44,  15, -168,  0.22, 14.2, 0], // Aortic Arch East
-      [ 124,  23, -196,  0.18, 12.2, 0], // Aortic Arch Crest (begins tapering toward arterioles)
-      [ 196,  11, -148,  0.22,  7.6, 1], // Stage 2: Capillary Canyon (Tight arteriole funnel)
-      [ 222,  -8,  -62,  0.08,  5.5, 1], // Mid Capillary (25% narrower micro-capillary squeeze!)
-      [ 174, -18,   20, -0.22,  5.5, 1], // Capillary Bottleneck (sustained tight capillary S-Left!)
-      [ 206, -24,  112,  0.24,  7.8, 1], // Post-Capillary Venule (begins widening!)
-      [ 152, -18,  196,  0.18, 13.4, 2], // Stage 3: Venous Return Tunnel (opening wide!)
+      [ 124,  23, -196,  0.18, 11.4, 0], // Aortic Arch Crest (begins tapering toward arterioles)
+      [ 196,  11, -148,  0.22,  5.9, 1], // Stage 2: Capillary Canyon (Tight arteriole funnel)
+      [ 222,  -8,  -62,  0.08, 4.25, 1], // Mid Capillary (25% narrower ultra-tight capillary!)
+      [ 174, -18,   20, -0.22, 4.25, 1], // Capillary Bottleneck (sustained tight capillary S-Left!)
+      [ 206, -24,  112,  0.24,  6.0, 1], // Post-Capillary Venule (begins widening!)
+      [ 152, -18,  196,  0.18, 13.0, 2], // Stage 3: Venous Return Tunnel (opening wide!)
       [  65, -10,  252,  0.14, 15.4, 2], // Venous Sweeper
       [ -30,  -4,  280,  0.10, 16.0, 2], // Deep Venous Straight (widest cathedral vein!)
       [-115,   8,  246,  0.20, 14.8, 2], // Pulmonary Ascent
@@ -3019,7 +3019,7 @@ function createRacers(playerIdx, mpRoom = null) {
       place: slotIdx + 1,
       aiTargetLat: slot.lat,
       aiLaneTimer: 0.5 + (slotIdx * 0.37),
-      aiSkill: 0.94 + (slotIdx * 0.025),
+      aiSkill: 0.875 + (slotIdx * 0.023),
       aiItemDelay: 1.5 + (slotIdx * 0.45),
       worldPos: [0, 0, 0]
     };
@@ -3042,7 +3042,7 @@ function populateRBCs(seed = 1337) {
       swayAmp: 0.12 + (i % 4) * 0.05,
       swayFreq: 0.6 + (i % 5) * 0.22,
       phase: i * 1.37 + rng() * 2.0,
-      speed: 17 + (i % 5) * 2.8,
+      speed: 13 + (i % 5) * 2.1,
       h: 1.15 + (i % 3) * 0.22,
       scale: isCluster ? 1.24 : (0.98 + (i % 4) * 0.07),
       rotX: rng() * 6.28,
@@ -3116,7 +3116,7 @@ function useRacerItem(r) {
   const id = r.item.id;
   if (id === "atp" || id === "triple") {
     r.boostTimer = Math.max(r.boostTimer, 1.35);
-    r.boostPower = Math.max(r.boostPower, 28);
+    r.boostPower = Math.max(r.boostPower, 21);
     if (r.isPlayer) {
       sfx.playBoost(1.15);
       game.camShake = 0.35;
@@ -3128,7 +3128,7 @@ function useRacerItem(r) {
   } else if (id === "star") {
     r.starTimer = 5.6;
     r.boostTimer = Math.max(r.boostTimer, 5.6);
-    r.boostPower = Math.max(r.boostPower, 18);
+    r.boostPower = Math.max(r.boostPower, 13.5);
     if (r.isPlayer) {
       sfx.playBoost(1.4);
       showAlert("COMPLEMENT STAR!", 1.5);
@@ -3143,7 +3143,7 @@ function useRacerItem(r) {
       if (d > 4 && d < bestAhead) { bestAhead = d; target = o; }
     }
     const spawnS = game.track.wrapS(r.s + 3.5);
-    const prSpeed = Math.max(r.speed + 48, 118);
+    const prSpeed = Math.max(r.speed + 36, 90);
     game.projectiles.push({
       owner: r,
       target,
@@ -3336,8 +3336,8 @@ function stepSimulation(dt) {
       const player = game.racers.find(r => r.isPlayer);
       if (player && game.rocketCharged) {
         player.boostTimer = 1.4;
-        player.boostPower = 26;
-        player.speed = 46;
+        player.boostPower = 19.5;
+        player.speed = 35;
         sfx.playBoost(1.25);
         showAlert("ROCKET START!", 1.4);
       }
@@ -3419,7 +3419,7 @@ function stepSimulation(dt) {
         r.steerVisual = lerp(r.steerVisual, nt.steerVisual || 0, Math.min(1, dt * 14));
         r.spinAngle = lerp(r.spinAngle, nt.spinAngle || 0, Math.min(1, dt * 14));
       }
-      if ((r.boostTimer > 0 && Math.random() < 0.7) || (r.speed > 54 && Math.random() < 0.2)) {
+      if ((r.boostTimer > 0 && Math.random() < 0.7) || (r.speed > 40 && Math.random() < 0.2)) {
         const rf = track.surfaceFrame(r.s, r.lat, r.h + 1.25);
         spawnParticle(v3Add(rf.pos, v3Scale(rf.back, 1.5)), v3Scale(rf.back, 12), r.def.wakeColor, 0.20, 0.30);
       }
@@ -3463,7 +3463,7 @@ function stepSimulation(dt) {
     sfx.updateEngine(player.speed / player.def.phys.maxSpeed, player.boostTimer > 0, player.drifting, player.driftLevel, game.mode === "racing" && !game.paused);
     sfx.setMusicState(game.mode, game.paused, zInfo.idx, (player.lap || 1) >= TOTAL_LAPS, player.boostTimer > 0);
     const sl = document.getElementById("speed-lines");
-    const boostOpacity = player.boostTimer > 0 ? 0.85 : clamp((player.speed - 68) / 28, 0, 0.42);
+    const boostOpacity = player.boostTimer > 0 ? 0.85 : clamp((player.speed - 51) / 21, 0, 0.42);
     sl.style.opacity = String(boostOpacity);
   }
   updateHUD();
@@ -3580,7 +3580,7 @@ function updateRacer(r, dt, leaderProg) {
 
     // AI drifts in sharp turns
     const aheadCurv = track.sampleAt(r.s + 16).curv;
-    if (Math.abs(aheadCurv) > 0.14 && r.speed > 55) {
+    if (Math.abs(aheadCurv) > 0.14 && r.speed > 38) {
       wantDrift = true;
       steer = clamp(steer + Math.sign(aheadCurv) * 0.4, -1, 1);
     }
@@ -3607,7 +3607,7 @@ function updateRacer(r, dt, leaderProg) {
   }
 
   // Mario Kart Drift & Mini-Turbo Charging
-  if (wantDrift && r.speed > 34 && r.stunTimer <= 0) {
+  if (wantDrift && r.speed > 25 && r.stunTimer <= 0) {
     if (!r.drifting && Math.abs(steer) > 0.07) {
       r.drifting = true;
       r.driftDir = Math.sign(steer);
@@ -3618,7 +3618,7 @@ function updateRacer(r, dt, leaderProg) {
     // Release drift -> fire Mini-Turbo!
     if (r.driftLevel > 0) {
       const dur = r.driftLevel === 3 ? 1.55 : (r.driftLevel === 2 ? 1.05 : 0.62);
-      const pwr = r.driftLevel === 3 ? 28 : (r.driftLevel === 2 ? 21 : 14);
+      const pwr = r.driftLevel === 3 ? 21 : (r.driftLevel === 2 ? 16 : 10.5);
       r.boostTimer = Math.max(r.boostTimer, dur);
       r.boostPower = Math.max(r.boostPower, pwr);
       if (r.isPlayer) {
@@ -3650,12 +3650,12 @@ function updateRacer(r, dt, leaderProg) {
     }
   }
 
-  // Compute target top speed (with AI gentle competitive pacing)
+  // Compute target top speed (AI competitors tuned 30% slower than original baseline)
   let topSpeed = phys.maxSpeed + (r.boostTimer > 0 ? r.boostPower : 0);
   if (useAI && !r.finished) {
     const gap = leaderProg - r.totalProgress;
-    // Gentle Mario Kart rubber-band so AI stays lively and fun to battle!
-    const paceMod = clamp(r.aiSkill + (gap > 65 ? 0.07 : (gap < -90 ? -0.05 : 0)), 0.88, 1.04);
+    // Gentle competitive pacing capped below player top speed
+    const paceMod = clamp(r.aiSkill + (gap > 65 ? 0.05 : (gap < -90 ? -0.05 : 0)), 0.82, 0.95);
     topSpeed *= paceMod;
   }
   // Slight slowdown if riding way up the curved vessel wall
@@ -3663,14 +3663,14 @@ function updateRacer(r, dt, leaderProg) {
 
   // Longitudinal acceleration
   if (gas > 0) {
-    const accelRate = phys.accel + (r.boostTimer > 0 ? 45 : 0);
-    r.speed += (r.speed < topSpeed ? accelRate : -26) * dt;
+    const accelRate = phys.accel + (r.boostTimer > 0 ? 34 : 0);
+    r.speed += (r.speed < topSpeed ? accelRate : -20) * dt;
   } else if (brake > 0) {
-    r.speed -= 62 * dt;
+    r.speed -= 48 * dt;
   } else {
-    r.speed -= 24 * dt;
+    r.speed -= 18 * dt;
   }
-  r.speed = clamp(r.speed, 0, topSpeed + 6);
+  r.speed = clamp(r.speed, 0, topSpeed + 5);
 
   // Lateral steering + centrifugal curve pull (feels authentically like Mario Kart!)
   const spNow = track.sampleAt(r.s);
@@ -3679,8 +3679,8 @@ function updateRacer(r, dt, leaderProg) {
     // In a drift, base direction leans into driftDir while player modulates tight/wide
     effectiveSteer = r.driftDir * 0.68 + steer * 0.58;
   }
-  const speedSteerScale = clamp(r.speed / 28, 0.25, 1.0);
-  const radSteerScale = clamp(spNow.radius / 13.5, 0.60, 1.12);
+  const speedSteerScale = clamp(r.speed / 21, 0.25, 1.0);
+  const radSteerScale = clamp(spNow.radius / 13.5, 0.50, 1.12);
   const targetLatVel = effectiveSteer * phys.turnRate * 0.56 * speedSteerScale * radSteerScale - spNow.curv * (r.speed * 0.011);
   const steerLerp = r.drifting ? 7.5 : ((!useAI && (keys.touchSteerActive || tilt.enabled)) ? 13.5 : 9.5);
   r.latVel = lerp(r.latVel, targetLatVel, Math.min(1, dt * steerLerp));
@@ -3701,10 +3701,10 @@ function updateRacer(r, dt, leaderProg) {
     if (ds > -rm.len * 0.5 && ds < rm.len * 0.5 && Math.abs(r.lat - rm.lat) < 0.34) {
       const t = (ds + rm.len * 0.5) / rm.len;
       groundH = Math.max(groundH, t * 1.65);
-      if (t > 0.85 && r.vh < 5 && r.speed > 38) {
+      if (t > 0.85 && r.vh < 5 && r.speed > 28) {
         r.vh = 14.5;
         r.boostTimer = Math.max(r.boostTimer, 0.75);
-        r.boostPower = Math.max(r.boostPower, 16);
+        r.boostPower = Math.max(r.boostPower, 12);
         if (r.isPlayer) sfx.playBoost(1.1);
       }
     }
@@ -3752,7 +3752,7 @@ function updateRacer(r, dt, leaderProg) {
     if (Math.abs(track.deltaS(bp.s, r.s)) < 4.0 && Math.abs(bp.lat - r.lat) < 0.26 && r.h < 1.2) {
       const wasBoosting = r.boostTimer > 0.3;
       r.boostTimer = Math.max(r.boostTimer, 1.05);
-      r.boostPower = Math.max(r.boostPower, 24);
+      r.boostPower = Math.max(r.boostPower, 18);
       if (r.isPlayer && !wasBoosting) {
         sfx.playBoost(1.1);
         game.camShake = 0.25;
@@ -3782,7 +3782,8 @@ function updateRacer(r, dt, leaderProg) {
     if (rbc.knockTimer > 0.4) continue;
     const dS = Math.abs(track.deltaS(r.s, rbc.s));
     const dArc = Math.abs(r.lat - rbc.lat) * 0.88 * spNow.radius;
-    if (dS < 2.60 * rbc.scale && dArc < 2.38 * rbc.scale && Math.abs(r.h - (rbc.h - 1.1)) < 2.0) {
+    const hitArc = Math.min(2.38 * rbc.scale, spNow.radius * 0.48);
+    if (dS < 2.60 * rbc.scale && dArc < hitArc && Math.abs(r.h - (rbc.h - 1.1)) < 2.0) {
       // Knock the RBC flying!
       const latVel = (rbc.lat >= r.lat ? 1 : -1) * 1.6;
       rbc.knockTimer = 1.25;
@@ -3807,7 +3808,7 @@ function updateRacer(r, dt, leaderProg) {
   }
 
   // Hydrodynamic plasma wake bubbles during high speed & boost
-  if ((r.boostTimer > 0 && Math.random() < 0.82) || (r.speed > 54 && Math.random() < 0.28)) {
+  if ((r.boostTimer > 0 && Math.random() < 0.82) || (r.speed > 40 && Math.random() < 0.28)) {
     const f = track.surfaceFrame(r.s, r.lat, r.h + 1.25);
     const col = r.starTimer > 0
       ? [0.5 + 0.5*Math.sin(game.time*16), 0.5 + 0.5*Math.sin(game.time*16+2.1), 0.5 + 0.5*Math.sin(game.time*16+4.2)]
@@ -3918,16 +3919,16 @@ function updateCamera(dt) {
   const fAhead = track.surfaceFrame(player.s + 17, player.lat * 0.55, 1.4);
 
   const spNowCam = track.sampleAt(player.s);
-  const radScale = clamp(spNowCam.radius / 14.0, 0.80, 1.04);
+  const radScale = clamp(spNowCam.radius / 14.0, 0.72, 1.04);
   const boostPull = player.boostTimer > 0 ? 1.6 : 0;
   const backDist = ((game.closeCam ? 7.2 : 10.2) * radScale) + boostPull;
   const spBack = track.sampleAt(player.s - backDist);
-  const rawUp = ((game.closeCam ? 3.2 : 4.3) * clamp(spBack.radius / 13.8, 0.78, 1.04)) + player.h * 0.15;
+  const rawUp = ((game.closeCam ? 3.2 : 4.3) * clamp(spBack.radius / 13.8, 0.68, 1.04)) + player.h * 0.15;
   const upHeight = Math.min(rawUp, spBack.radius * 0.56);
 
-  // Keep camera comfortably inside the curved blood vessel (even in the tight capillary core)
-  const latLimit = clamp(spBack.radius / 9.2, 0.48, 0.70);
-  const camLat = clamp(player.lat * 0.68, -latLimit, latLimit);
+  // Keep camera comfortably inside the curved blood vessel (even in the ultra-tight capillary core)
+  const latLimit = clamp(spBack.radius / 9.2, 0.36, 0.70);
+  const camLat = clamp(player.lat * 0.62, -latLimit, latLimit);
   const fBack = track.surfaceFrame(player.s - backDist, camLat, upHeight);
   let desiredPos = fBack.pos;
 
@@ -4978,10 +4979,44 @@ function handleKey(e, down) {
 }
 window.addEventListener("keydown", e => handleKey(e, true), true);
 window.addEventListener("keyup", e => handleKey(e, false), true);
+// ---- Screen Wake Lock (Prevents Mobile Screen Dimming During Active Races) ----
+let wakeLockSentinel = null;
+let wakeLockPending = false;
+function shouldKeepScreenAwake() {
+  return (game.mode === "racing" || game.mode === "countdown") && !game.paused && document.visibilityState === "visible";
+}
+async function syncWakeLock() {
+  if (!("wakeLock" in navigator) || !navigator.wakeLock || !navigator.wakeLock.request) return;
+  if (shouldKeepScreenAwake()) {
+    if (wakeLockSentinel || wakeLockPending) return;
+    wakeLockPending = true;
+    try {
+      const sentinel = await navigator.wakeLock.request("screen");
+      wakeLockSentinel = sentinel;
+      sentinel.addEventListener("release", () => {
+        if (wakeLockSentinel === sentinel) wakeLockSentinel = null;
+      });
+      if (!shouldKeepScreenAwake()) {
+        await sentinel.release();
+        if (wakeLockSentinel === sentinel) wakeLockSentinel = null;
+      }
+    } catch (_) {
+      // Gracefully ignored if low-battery mode or browser policy blocks wake lock
+    } finally {
+      wakeLockPending = false;
+    }
+  } else if (wakeLockSentinel) {
+    const s = wakeLockSentinel;
+    wakeLockSentinel = null;
+    try { await s.release(); } catch (_) {}
+  }
+}
+
 document.addEventListener("visibilitychange", () => {
   if (document.hidden && !mp.inRace && (game.mode === "racing" || game.mode === "countdown") && !game.paused) {
     setPaused(true);
   }
+  syncWakeLock();
 });
 
 // ---- Mobile Touch Controls (Slide-to-Steer, Multi-Touch Actions & Tilt-to-Steer) ----
@@ -5044,6 +5079,7 @@ function syncTouchControlsVisibility() {
   const show = isTouch && !game.paused && (game.mode === "racing" || game.mode === "countdown");
   touchControlsEl.style.display = show ? "flex" : "none";
   if (!show) resetTouchInputs();
+  syncWakeLock();
 }
 
 function updateTiltUI() {
@@ -5232,6 +5268,7 @@ tRecenterBtn.addEventListener("click", (e) => { e.preventDefault(); recenterTilt
 // Unlock organic soundtrack on first pointer interaction & auto-enable touch UI on hybrid devices
 window.addEventListener("pointerdown", (e) => {
   sfx.init();
+  if (shouldKeepScreenAwake()) syncWakeLock();
   if (e.pointerType === "touch" && !isTouch) {
     isTouch = true;
     enableTouchUI();
