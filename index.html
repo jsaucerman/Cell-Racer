@@ -1089,7 +1089,7 @@ const RACER_DEFS = [
     wakeColor: [1.0, 0.80, 0.28],
     mapColor: "#ffb833",
     stats: { speed: 5, accel: 2, handling: 3, weight: 5 },
-    phys: { maxSpeed: 58.5, accel: 29, turnRate: 2.08, driftCharge: 0.95, stunScale: 0.71, mass: 1.55 }
+    phys: { maxSpeed: 58.5, accel: 29, turnRate: 2.08, driftCharge: 0.95, stunScale: 0.78, mass: 1.55 }
   },
   {
     id: "bcell",
@@ -3476,7 +3476,7 @@ function triggerRacerHit(r, label) {
   if (r.starTimer > 0 || r.invulnTimer > 0) return;
   r.stunTimer = 0.72 * r.def.phys.stunScale;
   r.invulnTimer = 1.5;
-  r.speed *= (r.def.id === "macrophage" ? 0.53 : 0.40);
+  r.speed *= (r.def.id === "macrophage" ? 0.50 : 0.40);
   r.drifting = false;
   r.driftTime = 0;
   r.driftLevel = 0;
