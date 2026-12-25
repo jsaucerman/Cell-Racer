@@ -2255,6 +2255,64 @@ class VascularTrack {
     return this.zoneInfo(s).label;
   }
 
+  // Shared exact height & slope profile for endothelial valve bumps (used by BOTH 3D bump mesh & cell physics!)
+  rampHeightAt(s, lat, pathId = 0) {
+    let bestH = 0, bestSlope = 0, bestWp = 0, bestT = 0, bestRamp = null, bestDs = 0;
+    for (const rm of this.ramps) {
+      if (!this.sameBranchAt(rm.s, rm.branchPath || 0, pathId)) continue;
+      const ds = this.deltaS(rm.s, s);
+      const halfLen = rm.len * 0.5;
+      if (ds <= -halfLen || ds >= halfLen) continue;
+      const dLat = Math.abs(lat - rm.lat);
+      if (dLat >= rm.latHalf) continue;
+
+      const t = (ds + halfLen) / rm.len; // 0 at entry -> 1 at exit
+      const ct = rm.crestT;              // Smooth peak around t = 0.72
+      let lp, dlpDt;
+      if (t <= ct) {
+        const u = t / ct;
+        lp = u * u * (3 - 2 * u);
+        dlpDt = (6 * u * (1 - u)) / ct;
+      } else {
+        const v = (t - ct) / (1 - ct);
+        lp = 0.5 * (1 + Math.cos(v * Math.PI));
+        dlpDt = -0.5 * Math.PI * Math.sin(v * Math.PI) / (1 - ct);
+      }
+
+      // Wide flat riding deck across center, smooth cosine shoulder down to vessel wall
+      const deckW = rm.latHalf * 0.74;
+      let wp = 1.0;
+      if (dLat > deckW) {
+        const w = (dLat - deckW) / (rm.latHalf - deckW);
+        wp = 0.5 * (1 + Math.cos(w * Math.PI));
+      }
+
+      const h = rm.height * lp * wp;
+      if (h > bestH) {
+        bestH = h;
+        bestSlope = (rm.height * dlpDt * wp) / rm.len;
+        bestWp = wp;
+        bestT = t;
+        bestRamp = rm;
+        bestDs = ds;
+      }
+    }
+    return { h: bestH, slope: bestSlope, wp: bestWp, t: bestT, ramp: bestRamp, ds: bestDs };
+  }
+
+  // Footprint-aware bump elevation (prevents nose, tail, or side flank from clipping on climb/edge)
+  rampFootprintAt(s, lat, pathId = 0) {
+    const c = this.rampHeightAt(s, lat, pathId);
+    const n = this.rampHeightAt(this.wrapS(s + 1.0), lat, pathId);
+    const b = this.rampHeightAt(this.wrapS(s - 0.8), lat, pathId);
+    const l = this.rampHeightAt(s, lat - 0.08, pathId);
+    const r = this.rampHeightAt(s, lat + 0.08, pathId);
+    const h = Math.max(c.h, n.h * 0.94, b.h * 0.94, l.h * 0.95, r.h * 0.95);
+    const active = c.ramp || n.ramp || b.ramp || l.ramp || r.ramp;
+    const slope = c.ramp ? c.slope : (n.ramp ? n.slope * 0.85 : (b.ramp ? b.slope * 0.7 : 0));
+    return { h, centerH: c.h, slope, t: c.ramp ? c.t : (n.ramp ? n.t : 0), ramp: active };
+  }
+
   populateTrackFeatures() {
     const L = this.totalLength;
     // Glowing plasma boost pads (trunk + strategic alternative branch paths!)
@@ -2276,9 +2334,17 @@ class VascularTrack {
     ];
     this.boostPads = boostSpecs.map(([f, lat, branchPath]) => ({ s: f * L, lat, branchPath }));
 
-    // Venous Valve Jump Ramps (on wide single-trunk sections)
+    // Contoured Venous Valve Jump Bumps (on wide single-trunk sections)
     const rampFracs = [[0.135, 0.0, 0], [0.67, 0.0, 0]];
-    this.ramps = rampFracs.map(([f, lat, branchPath]) => ({ s: f * L, lat, branchPath, len: 14 }));
+    this.ramps = rampFracs.map(([f, lat, branchPath]) => ({
+      s: f * L,
+      lat,
+      branchPath,
+      len: 16.0,
+      latHalf: 0.44,
+      height: 2.05,
+      crestT: 0.72
+    }));
 
     // Floating glowing Cytokine Item Orbs: rows of 4 on trunk + 1 centered in each of the 8 capillaries!
     this.itemBoxes = [];
@@ -3395,7 +3461,7 @@ function buildRacerMeshes(gl, def) {
   };
 }
 
-function buildSharedMeshes(gl) {
+function buildSharedMeshes(gl, track) {
   // Photorealistic High-Res Biconcave Red Blood Cell (Erythrocyte)
   const rbcB = new MeshBuilder();
   rbcB.addRBC(1.88, 28, 12, [0.88, 0.04, 0.08]);
@@ -3423,18 +3489,64 @@ function buildSharedMeshes(gl) {
     boostB.addCylinderAB([ 1.65, 0.06, z0 + 0.72], [0.0, 0.06, z0 - 0.58], 0.24, 0.24, 6, col);
   }
 
-  // Translucent Venous Valve Jump Ramp
+  // Track-Conforming Contoured Endothelial Valve Bumps (matches track.rampHeightAt exactly!)
   const rampB = new MeshBuilder();
-  const rw = 4.2, rl = 6.5, rh = 1.65;
-  const rCol = [0.95, 0.62, 0.44];
-  const rCol2 = [0.42, 0.94, 0.92];
-  const p0=[-rw,0,rl], p1=[rw,0,rl], p2=[rw,rh,-rl], p3=[-rw,rh,-rl];
-  const rn = v3Norm([0, rl*2, rh]);
-  rampB.pushTri(p0, p1, p2, rn, rn, rn, rCol);
-  rampB.pushTri(p0, p2, p3, rn, rn, rn, rCol);
-  rampB.addBox(0, rh*0.5, -rl, rw*2, rh, 0.25, rCol2);
-  rampB.addBox(-rw, rh*0.35, 0, 0.25, rh*0.7, rl*2, rCol2);
-  rampB.addBox( rw, rh*0.35, 0, 0.25, rh*0.7, rl*2, rCol2);
+  const segS = 22, segL = 14;
+  for (const rm of (track ? track.ramps : [])) {
+    const grid = [];
+    for (let i = 0; i <= segS; i++) {
+      const u = i / segS;
+      const ds = (u - 0.5) * rm.len;
+      const row = [];
+      for (let j = 0; j <= segL; j++) {
+        const v = j / segL;
+        const lat = rm.lat + (v - 0.5) * 2 * rm.latHalf;
+        const isEdge = (i === 0 || i === segS || j === 0 || j === segL);
+        const info = track.rampHeightAt(rm.s + ds, lat, rm.branchPath || 0);
+        // Tuck perimeter skirt slightly into vessel floor so edges never float during wall pulse
+        const hSurf = isEdge ? -0.22 : (info.h + 0.02);
+        const f = track.surfaceFrame(rm.s + ds, lat, hSurf, rm.branchPath || 0);
+        row.push({ p: f.pos, n: [0, 0, 0], up: f.up, u, v, h: info.h });
+      }
+      grid.push(row);
+    }
+    for (let i = 0; i < segS; i++) {
+      for (let j = 0; j < segL; j++) {
+        const a = grid[i][j], b = grid[i][j + 1], c = grid[i + 1][j], d = grid[i + 1][j + 1];
+        const addFaceN = (p1, p2, p3) => {
+          let fn = v3Cross(v3Sub(p2.p, p1.p), v3Sub(p3.p, p1.p));
+          if (v3Dot(fn, p1.up) < 0) fn = v3Scale(fn, -1);
+          for (const q of [p1, p2, p3]) { q.n[0] += fn[0]; q.n[1] += fn[1]; q.n[2] += fn[2]; }
+        };
+        addFaceN(a, b, c);
+        addFaceN(b, d, c);
+      }
+    }
+    for (let i = 0; i <= segS; i++) {
+      for (let j = 0; j <= segL; j++) {
+        const q = grid[i][j];
+        q.n = v3Len(q.n) > 1e-5 ? v3Norm(q.n) : q.up;
+      }
+    }
+    for (let i = 0; i < segS; i++) {
+      for (let j = 0; j < segL; j++) {
+        const a = grid[i][j], b = grid[i][j + 1], c = grid[i + 1][j], d = grid[i + 1][j + 1];
+        const uMid = (i + 0.5) / segS;
+        const vMid = (j + 0.5) / segL;
+        const crestGlow = Math.exp(-Math.pow((uMid - rm.crestT) / 0.10, 2));
+        const edgeRim = (vMid < 0.14 || vMid > 0.86) ? 0.55 : 0;
+        const chev = (uMid > 0.18 && uMid < 0.72 && Math.abs(Math.abs(vMid - 0.5) - (0.72 - uMid) * 0.38) < 0.055) ? 0.55 : 0;
+        const mixG = clamp(crestGlow * 0.92 + edgeRim * 0.55 + chev, 0, 1);
+        const col = [
+          lerp(0.94, 0.38, mixG),
+          lerp(0.56, 0.98, mixG),
+          lerp(0.38, 0.96, mixG)
+        ];
+        rampB.pushTri(a.p, b.p, c.p, a.n, b.n, c.n, col);
+        rampB.pushTri(b.p, d.p, c.p, b.n, d.n, c.n, col);
+      }
+    }
+  }
 
   // Organic Start / Finish Endothelial Valve Arch (arches overhead from right margin over ceiling to left margin)
   const archB = new MeshBuilder();
@@ -3648,6 +3760,7 @@ function createRacers(playerIdx, mpRoom = null) {
       lat: slot.lat,
       h: 0,
       vh: 0,
+      airPitch: 0,
       speed: 0,
       latVel: 0,
       steerVisual: 0,
@@ -4086,6 +4199,11 @@ function stepSimulation(dt) {
         r.s = track.wrapS(r.s + dsErr * Math.min(1, dt * 14) + (nt.speed || 0) * dt * 0.25);
         r.lat = lerp(r.lat, nt.lat, Math.min(1, dt * 14));
         r.h = lerp(r.h, nt.h, Math.min(1, dt * 14));
+        const remFp = track.rampFootprintAt(r.s, r.lat, r.branchPath);
+        const remMinH = remFp.h > 0.001 ? (remFp.h + 0.34 * Math.min(1, remFp.h / 0.30)) : 0;
+        if (r.h < remMinH) r.h = remMinH;
+        const remPitch = remFp.h > 0.02 ? clamp(Math.atan(remFp.slope) * 1.15, -0.28, 0.38) : 0;
+        r.airPitch = lerp(r.airPitch || 0, remPitch, Math.min(1, dt * 10));
         r.speed = lerp(r.speed, nt.speed || 0, Math.min(1, dt * 12));
         r.steerVisual = lerp(r.steerVisual, nt.steerVisual || 0, Math.min(1, dt * 14));
         r.spinAngle = lerp(r.spinAngle, nt.spinAngle || 0, Math.min(1, dt * 14));
@@ -4210,8 +4328,10 @@ function updateRacer(r, dt, leaderProg) {
     keys.itemQueued = false;
     prevItemKey = keys.item;
 
-    // Hop on drift press (never drops quick taps)
-    if ((keys.driftQueued || (wantDrift && !prevDriftKey)) && r.h <= 0.05 && r.stunTimer <= 0) {
+    // Hop on drift press (never drops quick taps; works on flat vessel floor or atop valve bumps)
+    const preFp = track.rampFootprintAt(r.s, r.lat, r.branchPath);
+    const preGroundH = preFp.h > 0.001 ? (preFp.h + 0.34 * Math.min(1, preFp.h / 0.30)) : 0;
+    if ((keys.driftQueued || (wantDrift && !prevDriftKey)) && r.h <= preGroundH + 0.08 && r.stunTimer <= 0) {
       r.vh = 6.8;
       sfx.playHop();
     }
@@ -4361,8 +4481,10 @@ function updateRacer(r, dt, leaderProg) {
     else if (r.driftTime > 0.60) r.driftLevel = 1;
 
     // Emit drift sparks!
-    if (r.h <= 0.15 && Math.random() < 0.72) {
-      const f = track.surfaceFrame(r.s, r.lat, 0.35, r.branchPath);
+    const sparkBump = track.rampHeightAt(r.s, r.lat, r.branchPath).h;
+    const sparkFloor = sparkBump > 0.001 ? (sparkBump + 0.34) : 0;
+    if (r.h <= sparkFloor + 0.18 && Math.random() < 0.72) {
+      const f = track.surfaceFrame(r.s, r.lat, sparkBump + 0.35, r.branchPath);
       const sparkCol = r.driftLevel === 3 ? [1.0, 0.34, 0.85]
                      : r.driftLevel === 2 ? [1.0, 0.65, 0.12]
                      : r.driftLevel === 1 ? [0.22, 0.92, 1.0]
@@ -4415,29 +4537,6 @@ function updateRacer(r, dt, leaderProg) {
   const targetSteerVis = r.drifting ? (r.driftDir * 0.38 + steer * 0.14) : (steer * 0.22);
   r.steerVisual = lerp(r.steerVisual, targetSteerVis, Math.min(1, dt * 10));
 
-  // Vertical hop / jump ramp physics
-  let groundH = 0;
-  for (const rm of track.ramps) {
-    const ds = track.deltaS(rm.s, r.s);
-    if (ds > -rm.len * 0.5 && ds < rm.len * 0.5 && Math.abs(r.lat - rm.lat) < 0.34) {
-      const t = (ds + rm.len * 0.5) / rm.len;
-      groundH = Math.max(groundH, t * 1.65);
-      if (t > 0.85 && r.vh < 5 && r.speed > 28) {
-        r.vh = 14.5;
-        r.boostTimer = Math.max(r.boostTimer, 0.75);
-        r.boostPower = Math.max(r.boostPower, 12);
-        if (r.isPlayer) sfx.playBoost(1.1);
-      }
-    }
-  }
-  r.h += r.vh * dt;
-  if (r.h > groundH) {
-    r.vh -= 34 * dt;
-  } else {
-    r.h = groundH;
-    r.vh = 0;
-  }
-
   // Advance s & update lateral position (unbiased parent-centered steering inside all 3 open Y-splits!)
   const prevS = r.s;
   const dsStep = r.speed * dt;
@@ -4479,6 +4578,45 @@ function updateRacer(r, dt, leaderProg) {
     if (r.lat > 0.94) { r.lat = 0.94; r.latVel = Math.min(0, r.latVel * -0.35); }
     if (r.lat < -0.94) { r.lat = -0.94; r.latVel = Math.max(0, r.latVel * -0.35); }
   }
+
+  // Exact post-advance vertical hop & contoured valve-bump climb/launch physics (zero lag, zero clipping!)
+  const fp = track.rampFootprintAt(r.s, r.lat, r.branchPath);
+  const groundH = fp.h > 0.001 ? (fp.h + 0.34 * Math.min(1, fp.h / 0.30)) : 0;
+
+  for (const rm of track.ramps) {
+    if (!track.sameBranchAt(rm.s, rm.branchPath || 0, r.branchPath)) continue;
+    if (Math.abs(r.lat - rm.lat) >= rm.latHalf * 0.96) continue;
+    const prevDs = track.deltaS(rm.s, prevS);
+    const currDs = track.deltaS(rm.s, r.s);
+    const crestDs = (rm.crestT - 0.5) * rm.len;
+    const crossedCrest = (prevDs <= crestDs && currDs > crestDs);
+    const nearCrest = (currDs >= crestDs - 1.2 && currDs <= crestDs + 1.8 && r.h <= groundH + 0.35);
+    if ((crossedCrest || nearCrest) && r.speed > 16 && r.vh < 6.0) {
+      r.vh = clamp(r.speed * 0.30, 10.5, 17.5);
+      r.boostTimer = Math.max(r.boostTimer, 0.78);
+      r.boostPower = Math.max(r.boostPower, 12.5);
+      if (r.isPlayer) {
+        sfx.playBoost(1.1);
+        game.camShake = Math.max(game.camShake, 0.22);
+      }
+    }
+  }
+
+  r.h += r.vh * dt;
+  if (r.h > groundH) {
+    r.vh -= 34 * dt;
+  } else {
+    r.h = groundH;
+    if (r.vh < 0) r.vh = 0;
+  }
+
+  let targetAirPitch = 0;
+  if (r.h > groundH + 0.14) {
+    targetAirPitch = clamp(r.vh * 0.028, -0.26, 0.40);
+  } else if (fp.h > 0.02) {
+    targetAirPitch = clamp(Math.atan(fp.slope) * 1.35, -0.26, 0.38);
+  }
+  r.airPitch = lerp(r.airPitch || 0, targetAirPitch, Math.min(1, dt * 14));
 
   // Lap crossing detection (wrapped past s = 0)
   if (prevS > L * 0.75 && r.s < L * 0.25) {
@@ -4544,7 +4682,8 @@ function updateRacer(r, dt, leaderProg) {
     const dS = Math.abs(track.deltaS(r.s, rbc.s));
     const dArc = Math.abs(r.lat - rbc.lat) * 0.88 * spNow.radius;
     const hitArc = Math.min(2.38 * rbc.scale, spNow.radius * 0.48);
-    if (dS < 2.60 * rbc.scale && dArc < hitArc && Math.abs(r.h - (rbc.h - 1.1)) < 2.0) {
+    const rbcBump = track.rampHeightAt(rbc.s, rbc.lat, rbc.branchPath).h;
+    if (dS < 2.60 * rbc.scale && dArc < hitArc && Math.abs(r.h - (rbc.h + rbcBump - 1.1)) < 2.0) {
       // Knock the RBC flying!
       const latVel = (rbc.lat >= r.lat ? 1 : -1) * 1.6;
       rbc.knockTimer = 1.25;
@@ -4738,8 +4877,6 @@ function updateCamera(dt) {
   const mergePull = mergeGlance * 1.4;
   const backDist = ((game.closeCam ? 7.2 : 10.2) * radScale) + boostPull + mergePull;
   const spBack = track.sampleBranchAt(player.s - backDist, bp, lookMaxLevel < 3 && lookBlend < 0.5 ? lookMaxLevel : 3);
-  const rawUp = ((game.closeCam ? 3.2 : 4.3) * clamp(spBack.radius / 13.8, 0.68, 1.04)) + player.h * 0.15;
-  const upHeight = Math.min(rawUp, spBack.radius * 0.56);
 
   // Keep camera comfortably inside the curved blood vessel (centered in splits; slight outer-wall offset in merges for wide sightline)
   const latLimit = clamp(spBack.radius / 9.2, 0.36, 0.70);
@@ -4750,6 +4887,9 @@ function updateCamera(dt) {
   } else {
     camLat = clamp(player.lat * 0.62 + mergeSide * mergeGlance * 0.28, -latLimit, latLimit);
   }
+  const backBump = track.rampHeightAt(track.wrapS(player.s - backDist), camLat, bp).h;
+  const rawUp = ((game.closeCam ? 3.2 : 4.3) * clamp(spBack.radius / 13.8, 0.68, 1.04)) + Math.max(player.h * 0.55, backBump + 0.45);
+  const upHeight = Math.min(rawUp, spBack.radius * 0.78);
   const fBack = track.surfaceFrame(player.s - backDist, camLat, upHeight, bp, lookMaxLevel < 3 && lookBlend < 0.5 ? lookMaxLevel : 3);
   let desiredPos = fBack.pos;
 
@@ -4982,8 +5122,9 @@ const oLoc = {
 };
 
 const tunnelMesh = buildTunnelMesh(gl, game.track);
-const sharedMeshes = buildSharedMeshes(gl);
+const sharedMeshes = buildSharedMeshes(gl, game.track);
 const racerMeshes = RACER_DEFS.map(def => buildRacerMeshes(gl, def));
+const IDENTITY_MAT4 = new Float32Array([1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1]);
 
 function resizeCanvas() {
   const dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -5070,18 +5211,17 @@ function renderScene() {
     drawMesh(sharedMeshes.arch, m, idx === 0 ? [1.0, 0.96, 0.88] : [0.85, 0.94, 1.0], em, 1.0, 34, 0.45);
   });
 
-  // Valve Jump Ramps
-  for (const rm of track.ramps) {
-    const f = track.surfaceFrame(rm.s, rm.lat, 0.02, rm.branchPath || 0);
-    if (!isNear(f.pos, 200)) continue;
-    const m = mat4FromBasis(f.pos, f.right, f.up, f.back, 1, 1, 1);
-    drawMesh(sharedMeshes.ramp, m, [1, 1, 1], [0.16, 0.12, 0.05], 1.0, 40, 0.5);
+  // Contoured Endothelial Valve Bumps (baked in world space directly onto the curved vessel floor!)
+  if (sharedMeshes.ramp && sharedMeshes.ramp.count > 0) {
+    gl.disable(gl.CULL_FACE);
+    drawMesh(sharedMeshes.ramp, IDENTITY_MAT4, [1, 1, 1], [0.16, 0.14, 0.08], 1.0, 42, 0.52);
   }
 
   // Red Blood Cells (Photorealistic Glossy Biconcave Erythrocytes flowing through all 8 capillaries!)
   gl.enable(gl.CULL_FACE);
   for (const rbc of game.rbcs) {
-    const f = track.surfaceFrame(rbc.s, rbc.lat, rbc.h + rbc.knockH, rbc.branchPath);
+    const rbcBump = track.rampHeightAt(rbc.s, rbc.lat, rbc.branchPath).h;
+    const f = track.surfaceFrame(rbc.s, rbc.lat, rbc.h + rbc.knockH + rbcBump, rbc.branchPath);
     if (!isNear(f.pos, 195)) continue;
     const visScale = rbc.scale * clamp(f.radius / 5.4, 0.66, 1.0);
     let m = mat4FromBasis(f.pos, f.right, f.up, f.back, visScale, visScale, visScale);
@@ -5130,7 +5270,7 @@ function renderScene() {
     const bob = Math.sin(game.time * 4.8 + r.defIdx * 1.7) * 0.11;
     const yaw = -r.steerVisual * 1.15 + r.spinAngle;
     const roll = -r.steerVisual * 0.72;
-    const pitch = clamp(-r.speed * 0.0022 - (r.boostTimer > 0 ? 0.14 : 0), -0.30, 0.10);
+    const pitch = clamp(-r.speed * 0.0022 - (r.boostTimer > 0 ? 0.14 : 0) + (r.airPitch || 0), -0.36, 0.44);
     // Subtle hydrodynamic stretch along velocity when boosting!
     const stretchZ = 1.0 + (r.boostTimer > 0 ? 0.14 : clamp(r.speed / 550, 0, 0.07));
     const squashXY = 1.0 / Math.sqrt(stretchZ);
@@ -5168,17 +5308,20 @@ function renderScene() {
   gl.depthMask(false);
   gl.disable(gl.CULL_FACE);
 
-  // Soft Ground Contact Shadows under Cellular Racers & RBCs
+  // Soft Ground Contact Shadows under Cellular Racers & RBCs (lifted cleanly onto bump surfaces!)
   for (const r of game.racers) {
-    const sf = track.surfaceFrame(r.s, r.lat, 0.06, r.branchPath);
-    const sc = clamp(1.0 - r.h * 0.08, 0.45, 1.0) * (r.def.id === "macrophage" ? 1.2 : 1.0);
+    const bumpH = track.rampHeightAt(r.s, r.lat, r.branchPath).h;
+    const sf = track.surfaceFrame(r.s, r.lat, 0.06 + bumpH, r.branchPath);
+    const altAboveSurf = Math.max(0, r.h - bumpH);
+    const sc = clamp(1.0 - altAboveSurf * 0.09, 0.45, 1.0) * (r.def.id === "macrophage" ? 1.2 : 1.0);
     const sx = (r.def.id === "bacteria" ? 1.05 : 1.55) * sc;
     const sz = (r.def.id === "bacteria" ? 2.35 : 1.75) * sc;
     const sm = mat4FromBasis(sf.pos, sf.right, sf.up, sf.back, sx, 0.04, sz);
     drawMesh(sharedMeshes.sphere, sm, [0.06, 0.01, 0.03], [0, 0, 0], 0.34 * sc, 8, 0.0);
   }
   for (const rbc of game.rbcs) {
-    const sf = track.surfaceFrame(rbc.s, rbc.lat, 0.05, rbc.branchPath);
+    const rbcBump = track.rampHeightAt(rbc.s, rbc.lat, rbc.branchPath).h;
+    const sf = track.surfaceFrame(rbc.s, rbc.lat, 0.05 + rbcBump, rbc.branchPath);
     if (!isNear(sf.pos, 150)) continue;
     const visScale = rbc.scale * clamp(sf.radius / 5.4, 0.66, 1.0);
     const sc = clamp(1.0 - (rbc.h + rbc.knockH) * 0.07, 0.35, 1.0) * visScale;
